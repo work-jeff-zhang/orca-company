@@ -13,3 +13,4 @@
 - **按任务形态动态选择**：轻量问答/查状态直接当前对话回复（`inline`）；独立业务讨论/方案/文档优先用 `--chat new --subject <任务号>` 开新对话（完结后 Orca 自动关闭回收）；需改代码/跑测试/QA 的任务直接在当前任务对话或主聊天启动隔离 Worker（`worker-start`），回执留在原对话不污染主聊天。
 - 读单用 `ticket brief <单号>`；评论 ≤ 500 字，长证据外置到 `{project_vault}/05-材料与证据/`，结单复盘写入 `{project_vault}/06-复盘/`。
 - 禁止 `waiting → waiting` 空状态更新；交付前先跑本地测试与 `evidence.json` 预检，避免无效返工。用中文与北京时间汇报。
+- **命令格式**：调用 Orca CLI 必须直接写字面量 `orca`（如 `orca orchestration reply ...`），禁止使用 `"${{ORCA_CLI_COMMAND:-orca}}"` 等变量展开，以免破坏自动放行前缀匹配。
