@@ -76,6 +76,7 @@ def review(n,t,material,*,external=False,trial=False,binding=None,criteria='',re
     check(safety!='blocked','评审材料疑似含敏感标识，请先处理')
     external=external and safety!='restricted'
     digest=a.digest(material.encode())
+    want_dual=bool(t.get('dual')) and t.get('stage')!='DEV'
     if binding:
         binding_reviews=[e for e in history() if e.get('purpose')=='review' and e.get('binding')==binding]
         previous=binding_reviews[-1] if binding_reviews and binding_reviews[-1].get('digest')==digest else next((e for e in reversed(binding_reviews) if e['digest']==digest),None)
@@ -83,11 +84,13 @@ def review(n,t,material,*,external=False,trial=False,binding=None,criteria='',re
             check(checked(previous),'本版本未通过，须提供新成果或补充核验依据，禁止重复抽取答案')
             return previous,[]
         import breaker
-        failed_reviews=sum(1 for e in binding_reviews if e.get('status') not in ('双评通过','评审通过'))
+        cutoff=breaker.resumed_at(task_key=t.get('task_key',''),item=t.get('item',0))
+        scoped=[e for e in binding_reviews
+                if bool(e.get('dual'))==want_dual and (not cutoff or e.get('at','')>cutoff)]
+        failed_reviews=sum(1 for e in scoped if e.get('status') not in ('双评通过','评审通过'))
         max_reviews=breaker.limits()['rework_rounds']
         check(failed_reviews<max_reviews,f'同子单连续评审未通过已达上限 ({failed_reviews}/{max_reviews} 次)，熔断拦截以防重复烧额度，请先核对证据或手动恢复。')
     ranks=choose(t,external=external,purpose='review')
-    want_dual=bool(t.get('dual')) and t.get('stage')!='DEV'
     if want_dual:
         check(len(ranks)==2 and ranks[0][2]['model']!=ranks[1][2]['model'],'缺少不同模型的独立评审资源')
     else:

@@ -71,6 +71,7 @@ def render_bot_souls(*, apply=False):
         written = False
         if apply and target_dir:
             a.atomic(target_dir / 'SOUL.md', content)
+            _sync_bot_skills(target_dir, name, proj)
             written = True
         results.append({
             'bot': name,
@@ -81,6 +82,58 @@ def render_bot_souls(*, apply=False):
             'written': written,
         })
     return results
+
+
+def _write_skill(skill_dir, skill_name, desc, body):
+    path = skill_dir / skill_name / 'SKILL.md'
+    if path.parent.is_dir():
+        a.atomic(path, f'---\nname: {skill_name}\ndescription: {desc}\n---\n\n{body.strip()}\n')
+
+
+def _sync_bot_skills(target_dir, bot_name, proj):
+    """Align active bot SKILL.md files with the lean V5.3+ architecture (no V4.9/dual-review bloat)."""
+    sdir = target_dir / 'skills'
+    if not sdir.is_dir() or proj is None:
+        return
+    code = proj['code']
+    vault = proj['vault']
+    lead = proj['lead']
+    _write_skill(
+        sdir,
+        'project-dispatch',
+        '处理本项目的主单、派单与验收。',
+        f"""在 {bot_name} 当前任务对话（主聊天或 `--chat new` 独立对话）使用 `python3 -B skills/project-dispatch/ticket.py`。
+- 先查 `status` 复用已有主单；编号以 `{code}-` 开头。
+- 按任务形态动态派发：轻量直答（`inline`）；独立业务讨论用 `orca orchestration send --to bot:<name> --chat new --subject <任务号>`；改代码/QA 拉起隔离 Worker。
+- 调用 Orca CLI 必须直接写字面量 `orca`（禁止变量展开）；读单用 `ticket brief <单号>`，评论 ≤ 500 字，长证据归档至 `{vault}/05-材料与证据/`。
+- 仅预算支出与跨项目扩范围（新增 `scope_projects` 外项目）须主人确认；DEV 走 0-Token 预检 + 单评，双评仅限 `critical` 最终验收。""",
+    )
+    _write_skill(
+        sdir,
+        'hq-intake',
+        '核对获准的跨项目原单并推进。',
+        f"""仅处理已确认 `scope_projects` 内的原主单，按 `.team.json` 的 `cross_plan` 执行 Lead-to-Lead 直连协作。
+- 不得擅自修改范围外项目（如需扩范围必须先停下输出独立评估与改造目标交主人确认）。
+- 若评审提示缺证据或退回，先在原单补齐同版实测与 `evidence.json` 后再执行 `ticket.py accept` 送审（连续失败 2 次自动熔断，勿空转重抽）。
+- 调用 Orca CLI 直接写字面量 `orca`；评论 ≤ 500 字，长证据放 `{vault}/05-材料与证据/`。""",
+    )
+    _write_skill(
+        sdir,
+        'project-delivery',
+        '按已授权的岗位任务交付。',
+        f"""仅处理 {lead} 指派且映射给自己的阶段，在隔离工作树内完成开发或独立 QA 验证。
+- 收到子单后在当前任务对话（主聊天或 `--chat new` 专属对话）运行 `python3 -B ../../engine/cli.py auto item {bot_name} <子单号>` 启动隔离 Worker；已有启动回执不得重复派发。
+- 关闭说明附 `commit=` 完整提交号、测试计数与证据路径（长证据写入 `{vault}/05-材料与证据/`，评论 ≤ 500 字）；禁止 `waiting → waiting` 空更新。
+- 调用 Orca CLI 直接写字面量 `orca`；不扩范围到其他项目、不操作生产、不产生未批支出。""",
+    )
+    _write_skill(
+        sdir,
+        'project-meetings',
+        '本项目会议归档与决议转执行。',
+        f"""使用 `python3 -B ../../engine/cli.py project-meeting {code}` 处理本项目会议归档与查询。
+- 群聊用于多角色讨论对齐，正式派单回到单聊或 `--chat new` 独立对话；已确认范围且零新增预算的内部决议直接拆解执行，无需多步审批卡。
+- 仅预算支出与跨项目扩范围需提交主人确认；调用 Orca CLI 直接写字面量 `orca`。""",
+    )
 
 
 def _replace_managed_block(path, managed_body):

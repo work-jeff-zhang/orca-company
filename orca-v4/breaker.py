@@ -85,8 +85,29 @@ def resume_task(task_key):
     with a.lock(a.runtime() / 'paused_tasks.lock'):
         data = load_paused()
         removed = data['tasks'].pop(key, None)
+        ts = a.stamp()
+        resumed = data.setdefault('resumed', {})
+        resumed[key] = ts
+        if removed:
+            resumed_items = data.setdefault('resumed_items', {})
+            for num in removed.get('items') or []:
+                resumed_items[str(num)] = ts
         _save_paused(data)
-        return {'resumed': bool(removed), 'task_key': key, 'previous': removed}
+        return {'resumed': bool(removed), 'task_key': key, 'resumed_at': ts, 'previous': removed}
+
+
+def resumed_at(task_key='', item=0):
+    data = load_paused()
+    stamps = []
+    if task_key:
+        val = (data.get('resumed') or {}).get(str(task_key))
+        if val:
+            stamps.append(val)
+    if item:
+        val = (data.get('resumed_items') or {}).get(str(item))
+        if val:
+            stamps.append(val)
+    return max(stamps) if stamps else ''
 
 
 def limits():

@@ -59,6 +59,21 @@ class CoreTests(unittest.TestCase):
         self.assertTrue(tripped['tripped'])
         self.assertEqual(len(tripped['reasons']), 2)
 
+        with tempfile.TemporaryDirectory() as tmp:
+            import api as a
+            old_rt = a.runtime
+            a.runtime = lambda: Path(tmp)
+            try:
+                breaker.pause_task('DEMO-RESET', items=[99], bots=['Alpha-Dev'], reason='breaker:event_limit')
+                self.assertIsNotNone(breaker.is_task_paused(item=99))
+                res = breaker.resume_task('DEMO-RESET')
+                self.assertTrue(res['resumed'])
+                self.assertIsNone(breaker.is_task_paused(item=99))
+                self.assertTrue(bool(breaker.resumed_at(task_key='DEMO-RESET')))
+                self.assertTrue(bool(breaker.resumed_at(item=99)))
+            finally:
+                a.runtime = old_rt
+
     def test_qa_domain_words_and_single_review_checked(self):
         qa_task = smart.classify('复验权限隔离、身份认证、架构和数据隔离边界', stage='QA')
         self.assertNotEqual(qa_task['level'], 'critical')
