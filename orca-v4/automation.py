@@ -31,7 +31,8 @@ def choose(t,*,external=False,purpose='work',repo=False,force_agent=None):
     return smart.rank(t,q,models.state(),allow_external=external,purpose=purpose,repo=repo,force_agent=force_agent)
 
 def log(n,t,rank,results,purpose,status,digest,*,trial=False,**extra):
-    event=dict(event=event_key(),at=a.stamp(),bot=n,kind=('演练' if trial else '')+{'work':'自动 Worker','review':'独立双评','gate':'项目验收'}[purpose],
+    review_label='独立双评' if t.get('dual') else '独立评审'
+    event=dict(event=event_key(),at=a.stamp(),bot=n,kind=('演练' if trial else '')+{'work':'自动 Worker','review':review_label,'gate':'项目验收'}[purpose],
        purpose=purpose,task=t['task'],level=t['level'],risk=t['risk'],sensitivity=t['sensitivity'],dual=t['dual'],
        policy=smart.VERSION,difficulty=t['difficulty'],access=t['access'],constraints=t['constraints'],
        verification=smart.verify_mode(t),stage=t['stage'],reasons=t['reasons'],
@@ -106,7 +107,7 @@ def review(n,t,material,*,external=False,trial=False,binding=None,criteria='',re
     pass_label='双评通过' if want_dual else '评审通过'
     status=('未完成' if not all(x['ok'] for x in rows) else '缺证据' if 'insufficient' in votes else
             '意见分歧' if len(votes)>1 else '建议修改' if 'revise' in votes else pass_label if votes=={'pass'} else '未完成')
-    e=log(n,t,ranks,rows,'review',status,digest,trial=trial,binding=binding)
+    e=log(n,dict(t,dual=want_dual),ranks,rows,'review',status,digest,trial=trial,binding=binding)
     return e,[y for _,y in outputs]
 
 def check_pass(e):
@@ -191,6 +192,8 @@ def context(p,master,child,step):
     return t,bind
 
 def fetch_item(n,number,*,owner_preview=False):
+    import breaker
+    breaker.assert_task_active(item=number)
     ids=a.binding()['ids'];a.roster(ids,'' if owner_preview else n)
     p=routing.project(n)
     check(p and n!=p['lead'] and number>0,'须为执行人的项目子单')
@@ -372,8 +375,9 @@ def accept(p,master,child,step,flow,proof):
     if prepared is None:return {'event':'paper-only','work':None}
     t,work,key,evidence,bind=prepared
     decision=None
-    if t['dual'] or work['dual'] or '-CROSS-' in master['title']:
-        t['dual']=True
+    need_review=bool(t['dual'] or work['dual'] or '-CROSS-' in master['title'])
+    if need_review:
+        t=dict(t,dual=(step!='DEV' and t['level']=='critical'))
         criteria=('这是单项目阶段验收，当前仅审 '+step+' 的实际同版交付与复现证据。'
                   '开发阶段不得把尚未派发的后置 QA、另一项目交付或总部 staging 结果作为前置条件。'
                   'QA 必须独立核对相同版本和实测结论。当前阶段缺版本、证据或与本阶段验收要求不符时禁止通过。\n') if '-CROSS-' in master['title'] else ''

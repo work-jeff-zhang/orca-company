@@ -88,8 +88,8 @@ def new_role(p,n,folder,offered=False):
         edits[skill_dir/k/'SKILL.md']=(None,f'---\nname: {k}\ndescription: {desc}\n---\n\n{body}\n')
     if is_lead:
         text+='派单先读 project-dispatch。收到跨项目原单先读 hq-intake。仅验收有证据的实际版本。\n'
-        skill('project-dispatch','处理本项目的主单、派单与验收。',f"""在 {n} 主聊天使用 python3 skills/project-dispatch/ticket.py。先执行 status，已有主单必须复用。在授权目标内按 .team.json 自主安排，开发后必须独立 QA，回执需同一版本。先核对前置验收。使用 --help 查看 new、send、accept、close。编号以 {p['code']}- 开头。核实子单版本和真实证据再验收。回执未知、权限不足、等待主人时停止。不得重复派单。""")
-        skill('hq-intake','核对总部同意的跨项目原单。','仅接收有主人审批和 Commander 回执的原主单。按 .team.json 中 cross_plan 执行。V5.1 内部 D1 项目在原主聊天运行 ticket.py advance 完整原键以推进独立 QA 和有界返工。空列表禁用跨项目。不得 new、代批或读取其他项目。演练不读真实仓库。若双评提示缺证据或意见分歧，负责人先在原协作请求中取得缺失的同版实测，核对提交号、输入摘要、命令、预期及逐项实际结果。不要只把补证发到聊天后重复 advance。用 python3 -B skills/project-dispatch/ticket.py accept 完整业务键 DEV或QA --version 子单当前版本 --proof "同版新增实测与来源" 送审。不可修改原始交付或伪造结果。仅在两份通过后再用 advance 原键接续。遇到权限提示按原授权规则处理，禁止代答。')
+        skill('project-dispatch','处理本项目的主单、派单与验收。',f"""在 {n} 当前任务对话（主聊天或 --chat new 独立对话）使用 python3 skills/project-dispatch/ticket.py。先执行 status，已有主单必须复用。在授权目标与 scope_projects 内自主安排，开发后必须独立 QA，回执需同一版本。调用 Orca CLI 直接写字面量 orca。编号以 {p['code']}- 开头。评论 ≤ 500 字，长证据归档至 05-材料与证据/。""")
+        skill('hq-intake','核对跨项目原单。','仅接收获准范围的原主单。按 .team.json 中 cross_plan 执行。内部 D1 项目运行 ticket.py advance 完整原键推进独立 QA 和有界返工。不得扩大至未授权项目。若评审提示缺证据，先在原单补齐同版实测与 evidence.json，再执行 ticket.py accept 送审。')
         text+=pm.routing(p)
         edits[skill_dir/'project-meetings/SKILL.md']=(None,pm.as_skill(p))
         edits[skill_dir/'project-dispatch/ticket.py']=(None,(BASE/'templates/ticket.py').read_text())

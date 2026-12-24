@@ -131,9 +131,9 @@ def classify(text,*,stage='',private=False,cross=False,evidence=False,flags=None
         mutate=stage=='DEV' or bool(flags.get('mutate',True))
     else:
         danger=matches(cfg['critical'])
-        # In DEV child tickets, domain terms like "权限/安全/身份认证/架构/数据隔离" describe
+        # In DEV/QA child tickets, domain terms like "权限/安全/身份认证/架构/数据隔离" describe
         # normal feature work rather than production/financial risk; keep them out of `critical`.
-        if stage=='DEV':
+        if stage in ('DEV','QA'):
             _dev_domain={'权限','安全','身份认证','架构','数据隔离','permission','security','architecture','authentication','authorization','access control'}
             danger=[d for d in danger if d.casefold() not in _dev_domain]
         # HQ-level cross-project coordination stays critical; routine DEV/QA child tickets

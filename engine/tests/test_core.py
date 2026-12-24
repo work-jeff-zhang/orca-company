@@ -59,6 +59,23 @@ class CoreTests(unittest.TestCase):
         self.assertTrue(tripped['tripped'])
         self.assertEqual(len(tripped['reasons']), 2)
 
+    def test_qa_domain_words_and_single_review_checked(self):
+        qa_task = smart.classify('复验权限隔离、身份认证、架构和数据隔离边界', stage='QA')
+        self.assertNotEqual(qa_task['level'], 'critical')
+        self.assertFalse(qa_task['dual'])
+
+        import automation
+        ev_single = {
+            'purpose': 'review',
+            'dual': False,
+            'status': '评审通过',
+            'digest': 'abc',
+            'results': [{'call': 'c1', 'output': 'o1', 'ok': True, 'verdict': 'pass', 'input': 'abc'}],
+        }
+        self.assertTrue(automation.checked(ev_single))
+        ev_bad = dict(ev_single, dual=True)
+        self.assertFalse(automation.checked(ev_bad))
+
     def test_init_workspace(self):
         with tempfile.TemporaryDirectory() as tmp:
             res = cli.run_init(tmp)
