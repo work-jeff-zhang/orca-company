@@ -26,7 +26,7 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(c2['dispatch_mode'], 'new_chat')
 
         c3 = smart.classify(
-            '修复前端样式问题。禁止接入生产、真实客户数据、外发、付费和部署。不得传递密钥、口令、令牌。' + '补充说明' * 400,
+            '修复前端样式与权限隔离、身份认证、协议架构问题。禁止接入生产、真实客户数据、外发、付费和部署。不得传递密钥、口令、令牌。' + '补充说明' * 400,
             stage='DEV',
         )
         self.assertEqual(c3['level'], 'standard')

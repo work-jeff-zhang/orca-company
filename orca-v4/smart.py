@@ -131,6 +131,11 @@ def classify(text,*,stage='',private=False,cross=False,evidence=False,flags=None
         mutate=stage=='DEV' or bool(flags.get('mutate',True))
     else:
         danger=matches(cfg['critical'])
+        # In DEV child tickets, domain terms like "权限/安全/身份认证/架构/数据隔离" describe
+        # normal feature work rather than production/financial risk; keep them out of `critical`.
+        if stage=='DEV':
+            _dev_domain={'权限','安全','身份认证','架构','数据隔离','permission','security','architecture','authentication','authorization','access control'}
+            danger=[d for d in danger if d.casefold() not in _dev_domain]
         # HQ-level cross-project coordination stays critical; routine DEV/QA child tickets
         # are judged by their own technical difficulty and risk rather than blanket inflation.
         if cross and not stage:danger.append('跨项目')
@@ -167,7 +172,8 @@ def classify(text,*,stage='',private=False,cross=False,evidence=False,flags=None
     engineering=bool(matches(['状态机','单元测试','回归用例','测试用例','边界条件','回归测试','接口契约','同步状态','不匹配事件','事件轨迹','状态转移','验收用例','并发','测试输出','断言']))
     client_ts=bool(re.search(r'\btypescript\b|\.tsx?\b|admin-web|client-shell|前端|管理后台|浏览器|网页客户端',src))
     t=dict(policy=VERSION,task=kind,stage=stage,engineering=engineering,client_ts=client_ts,level=level,difficulty=difficulty,risk=risk,
-           access=access,dispatch_mode=dispatch_mode_of(level,access,stage),constraints=constraints,sensitivity=scope,dual=level=='critical',
+           access=access,dispatch_mode=dispatch_mode_of(level,access,stage),constraints=constraints,sensitivity=scope,
+           dual=(level=='critical' and stage!='DEV'),
            reasons=list(dict.fromkeys(hits))[:6])
     t['verification']=verify_mode(t)
     return t
