@@ -1,0 +1,23 @@
+# Private Personal AI Company Instance Data (NEVER commit to open-source repo)
+orca-v4/company.json
+orca-v4/sources.json
+orca-v4/automations.json
+orca-v4/*.plist
+orca-v4/*.md
+orca-v4/test_*.py
+orca-v4/tests_register.py
+orca-v4/tests/company.fixture.json
+部署与使用.md
+/bots/
+/ai-hq/
+/vaults/
+/OrcaProjects/
+/.orca-hq-v4/
+/.state/
+/workspace/
+
+# Python / Node / OS artifacts
+__pycache__/
+*.pyc
+.DS_Store
+node_modules/

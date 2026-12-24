@@ -1,0 +1,50 @@
+{
+  "schema": "5.1",
+  "timezone": "Asia/Shanghai",
+  "hq": "ai-hq",
+  "commander": "Commander",
+  "group": "Executive HQ Group",
+  "ceo_enabled": false,
+  "breaker_policy": {
+    "rework_rounds": 2,
+    "events": 30,
+    "tokens": 300000,
+    "idle_hours": 2.0
+  },
+  "projects": [
+    {
+      "code": "ALPHA",
+      "name": "Alpha",
+      "repo": "your-org/alpha",
+      "project_id": "github:your-org/alpha",
+      "visibility": "private",
+      "description": "Example private product managed by an AI Lead + Dev + QA team.",
+      "lead": "Alpha-Lead",
+      "members": ["Alpha-Lead", "Alpha-Dev", "Alpha-QA"],
+      "stages": {"DEV": "Alpha-Dev", "QA": "Alpha-QA"},
+      "group": "Alpha Project Group",
+      "vault": "vaults/Alpha",
+      "data": "OrcaProjects/Alpha",
+      "cross_plan": ["DEV", "QA"],
+      "depends_on": {"QA": ["DEV"]},
+      "kind": "general"
+    },
+    {
+      "code": "BETA",
+      "name": "Beta",
+      "repo": "your-org/beta",
+      "project_id": "github:your-org/beta",
+      "visibility": "public",
+      "description": "Example open-source component with strict scope-expansion gating.",
+      "lead": "Beta-Maintainer",
+      "members": ["Beta-Maintainer", "Beta-Dev"],
+      "stages": {"DEV": "Beta-Dev", "QA": "Beta-Dev"},
+      "group": "Beta Project Group",
+      "vault": "vaults/Beta",
+      "data": "OrcaProjects/Beta",
+      "cross_plan": ["DEV", "QA"],
+      "depends_on": {"QA": ["DEV"]},
+      "kind": "open_source"
+    }
+  ]
+}

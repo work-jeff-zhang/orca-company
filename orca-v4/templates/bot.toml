@@ -1,0 +1,16 @@
+[mcp_servers.open-design]
+enabled = false
+
+[mcp_servers.node_repl]
+enabled = false
+
+[mcp_servers.codegraph]
+enabled = false
+
+[mcp_servers.cua_repl]
+command = "/usr/bin/false"
+enabled = false
+
+[features]
+computer_use = false
+apps = false

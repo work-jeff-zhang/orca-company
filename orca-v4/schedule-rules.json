@@ -1,0 +1,146 @@
+{
+  "version": "4.2",
+  "pause_all": true,
+  "timezone": "Asia/Shanghai",
+  "rules": [
+    {
+      "name": "HQ-Cross-Check",
+      "scope": "hq",
+      "cron": "25 9,11,13,15,17,19 * * *",
+      "action": "legacy",
+      "brief": "使用 hq-control 和 hq-cross，根据当前项目注册表巡检 CROSS 总单。只接续主人已批准且尚未派发的环节。核对参与各方实际版本与原回信。无变化时保持安静。禁止代批、登记联测、关单或对外执行。 仅限该任务已获授权的范围，不代批、不发布、不付费。",
+      "enabled": false,
+      "model": "astra/high"
+    },
+    {
+      "name": "HQ-Risk",
+      "scope": "hq",
+      "cron": "35 14 * * 1-5",
+      "action": "legacy",
+      "brief": "按 hq-control 仅做只读风险核对。列出参与各方交付相互等待、丢失回执、协议变化、联测不通过和需要主人介入的 CROSS 编号。仅在本聊天回报，禁止写入或外发。 仅限该任务已获授权的范围，不代批、不发布、不付费。",
+      "enabled": false,
+      "model": "astra/high"
+    },
+    {
+      "name": "HQ-Digest",
+      "scope": "hq",
+      "cron": "30 18 * * 1-5",
+      "action": "daily",
+      "brief": "汇总全公司今日研发、经营数据、跨项目协作、风险、待决定事项与下一步。将本次日报路径和摘要回报给主人。",
+      "enabled": false,
+      "model": "sol/high"
+    },
+    {
+      "name": "HQ-Weekly",
+      "scope": "hq",
+      "cron": "45 18 * * 5",
+      "action": "weekly",
+      "brief": "汇总公司最近七个自然日的交付和经营证据。区分本期变化和当前积压，列出下一周优先事项及依据。",
+      "enabled": false,
+      "model": "astra/high"
+    },
+    {
+      "name": "HQ-KB-Sync",
+      "scope": "hq",
+      "cron": "10,40 * * * *",
+      "action": "sync",
+      "brief": "刷新总部和所有登记项目的受管快照。只报告失败和数据缺口，不改人工笔记。",
+      "enabled": false,
+      "model": "terra/medium"
+    },
+    {
+      "name": "{project}-Check",
+      "scope": "project",
+      "cron": "5 9,11,13,15,17,19 * * 1-5",
+      "action": "inspect",
+      "brief": "核对当前项目的 GitHub、未结 Items、交付依赖、待验收与阻塞。仅报告有依据的风险和下一步，无变化不重复催办。",
+      "overrides": {
+        "SUT": "10 9,11,13,15,17,19 * * 1-5",
+        "MECHLENS": "15 9,11,13,15,17,19 * * 1-5",
+        "IDP": "20 9,11,13,15,17,19 * * 1-5"
+      },
+      "enabled": false,
+      "model": "sol/medium"
+    },
+    {
+      "name": "{project}-GitHub",
+      "scope": "project",
+      "cron": "0 9 * * 1-5",
+      "action": "github",
+      "brief": "核对本仓库未合并 PR、待评审、Issue、最新工作流失败和未完成检查。仅在本项目主聊天反馈编号和建议。",
+      "enabled": false,
+      "model": "terra/medium"
+    },
+    {
+      "name": "{project}-Digest",
+      "scope": "project",
+      "cron": "0 18 * * 1-5",
+      "action": "digest",
+      "brief": "汇报本项目今天的提交、合并、Item 变化、待决定和下一步。没有交付证据时明确说明。",
+      "overrides": {
+        "SUT": "10 18 * * 1-5",
+        "MECHLENS": "5 18 * * 1-5",
+        "IDP": "15 18 * * 1-5"
+      },
+      "enabled": false,
+      "model": "sol/medium"
+    },
+    {
+      "name": "{project}-Maintenance",
+      "scope": "public",
+      "cron": "30 10 * * *",
+      "action": "maintenance",
+      "brief": "只读整理公开仓库的新问题、贡献 PR、待评审、失败工作流和最新正式版本。只报编号与处理建议，安全问题仅提示私下核对。",
+      "enabled": false,
+      "model": "sol/high"
+    },
+    {
+      "name": "Miorvia-Video",
+      "scope": "project",
+      "cron": "0 10 * * 2,4",
+      "action": "legacy",
+      "brief": "按 project-dispatch 以北京时间 MIORVIA-VIDEO-YYYYMMDD 建单或续办，计划 GROWTH,STUDIO。只选 MIORVIA 产品档案里已上线、明确可公开且有授权素材的用法。Growth 给两个开场、30 秒分镜脚本和平台文案。核对成果并登记验收后才能将实际脚本传给 Studio，交付待审竖屏初剪、字幕、封面和质检记录。缺输入时只提一次待决问题，不宣称已出片。禁止外发、广告操作和付费。 仅限该任务已获授权的范围，不代批、不发布、不付费。",
+      "only": [
+        "MIORVIA"
+      ],
+      "enabled": false,
+      "model": "sol/medium"
+    },
+    {
+      "name": "Miorvia-Ads",
+      "scope": "project",
+      "cron": "30 9 * * *",
+      "action": "legacy",
+      "brief": "北京时间昨天为数据日，按 project-dispatch 创建或复用 MIORVIA-ADS-YYYYMMDD，计划 ADS。Ads 读取该日脱敏 reports 报表，按平台、账户别名、归因窗口和币种分别统计素材消耗、曝光、点击、有效注册、CTR、注册成本。给一条下一轮实验建议。缺数据时只报缺项，不联系平台，不写入广告。核实成果后登记验收。 仅限该任务已获授权的范围，不代批、不发布、不付费。",
+      "only": [
+        "MIORVIA"
+      ],
+      "enabled": false,
+      "model": "sol/high"
+    },
+    {
+      "name": "SUT-Video",
+      "scope": "project",
+      "cron": "10 10 * * 2,4",
+      "action": "legacy",
+      "brief": "只处理 SUT 项目已授权且可以公开的功能，按 project-dispatch 复用 SUT-VIDEO-YYYYMMDD，计划 GROWTH。只交 SUT-Growth 准备脚本和演示素材清单，核对来源和脱敏。无素材时报告缺项，不安排制片、不发布。 仅限该任务已获授权的范围，不代批、不发布、不付费。",
+      "only": [
+        "SUT"
+      ],
+      "enabled": false,
+      "model": "sol/medium"
+    },
+    {
+      "name": "SUT-Ads",
+      "scope": "project",
+      "cron": "40 9 * * *",
+      "action": "legacy",
+      "brief": "只读复查 SUT 前一日在 OrcaProjects/SUT/reports 下的授权脱敏报表，区分平台、账户、归因窗口及币种。无来源时只报缺项。仅在本聊天汇报，不建单、不外发、不写广告平台。 仅限该任务已获授权的范围，不代批、不发布、不付费。",
+      "only": [
+        "SUT"
+      ],
+      "enabled": false,
+      "model": "sol/high"
+    }
+  ]
+}

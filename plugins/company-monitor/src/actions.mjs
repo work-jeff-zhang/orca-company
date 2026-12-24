@@ -1,0 +1,237 @@
+import {execFile} from 'node:child_process'
+import {existsSync} from 'node:fs'
+import {promisify} from 'node:util'
+import {homedir} from 'node:os'
+import {join, isAbsolute} from 'node:path'
+import {requireData} from './safe.mjs'
+import {ROOT} from './company.mjs'
+
+const execute = promisify(execFile)
+export function pythonBin() {
+  for (const p of [process.env.PYTHON3, '/opt/homebrew/bin/python3', '/usr/local/bin/python3', '/usr/bin/python3']) {
+    if (p && existsSync(p)) return p
+  }
+  return 'python3'
+}
+const DISPATCH_RE = /^ctx_[\w-]{1,120}$/
+const BOT_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/
+const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,99}$/
+const AGENTS = new Set(['codex', 'antigravity'])
+const EFFORTS = new Set(['low', 'medium', 'high', 'xhigh'])
+
+function orcaBin() {
+  const bin = process.env.ORCA_CLI_COMMAND || join(homedir(), '.local/bin/orca')
+  requireData(isAbsolute(bin))
+  return bin
+}
+
+async function runOrca(args, timeout = 30000) {
+  const {stdout} = await execute(orcaBin(), [...args, '--json'], {
+    timeout, maxBuffer: 4 * 1024 * 1024, shell: false, encoding: 'utf8'
+  })
+  const reply = JSON.parse(stdout)
+  if (reply.ok === false) throw new Error(reply.error?.message || reply.error?.code || 'Orca 命令失败')
+  return reply.result ?? reply
+}
+
+async function runV4(args, timeout = 90000) {
+  const script = join(ROOT, 'orca-v4', 'v4.py')
+  const {stdout, stderr} = await execute(pythonBin(), ['-B', script, ...args], {
+    cwd: ROOT, timeout, maxBuffer: 4 * 1024 * 1024, shell: false, encoding: 'utf8'
+  })
+  const lines = stdout.trim().split('\n').filter(Boolean)
+  for (let i = lines.length - 1; i >= 0; i--) {
+    try { return JSON.parse(lines[i]) } catch {}
+  }
+  return {ok: true, output: (stdout || stderr).trim().slice(0, 300)}
+}
+
+export async function stopWorker({dispatchId}) {
+  requireData(typeof dispatchId === 'string' && DISPATCH_RE.test(dispatchId))
+  const res = await runOrca(['orchestration', 'worker-stop', '--dispatch', dispatchId])
+  try { await runOrca(['orchestration', 'worker-release', '--dispatch', dispatchId], 15000) } catch {}
+  return {ok: true, action: 'stopWorker', dispatchId, detail: '已停止并释放 Worker ' + dispatchId, result: res}
+}
+
+export async function handoffWorker({bot, item, dispatchId, targetAgent = 'antigravity', model = '', effort = '', switchBot = false, worktree = ''}) {
+  requireData(AGENTS.has(targetAgent))
+  if (model) requireData(MODEL_RE.test(model))
+  if (effort) requireData(EFFORTS.has(effort))
+  if (bot) requireData(BOT_RE.test(bot))
+  if (dispatchId) requireData(DISPATCH_RE.test(dispatchId))
+
+  // Preferred path: managed v4.py handoff preserves receipt & acceptance chain.
+  if (bot && Number.isSafeInteger(item) && item > 0) {
+    const args = ['auto', 'handoff', bot, String(item), '--to', targetAgent, '--reason', '公司运行面板手动转交']
+    if (model) args.push('--model', model)
+    if (effort) args.push('--effort', effort)
+    if (switchBot) args.push('--switch-bot')
+    try {
+      const res = await runV4(args, 120000)
+      return {ok: true, action: 'handoffWorker', mode: 'managed', bot, item, targetAgent, detail: `已转交 #${item} 至 ${targetAgent}`, result: res}
+    } catch (err) {
+      // Fall back to direct Orca worktree handoff if item is unmanaged (e.g. ad-hoc worker).
+      const msg = String(err?.stderr || err?.message || err)
+      if (!/非 V4\.9 受管派单|须为执行人的项目子单|仅支持对 DEV \/ QA/.test(msg)) {
+        throw new Error(msg.slice(0, 260))
+      }
+    }
+  }
+
+  // Fallback for unmanaged/ad-hoc workers: stop & release old dispatch, then launch new agent in same worktree.
+  if (dispatchId) {
+    try { await runOrca(['orchestration', 'worker-stop', '--dispatch', dispatchId]) } catch {}
+    try { await runOrca(['orchestration', 'worker-release', '--dispatch', dispatchId], 15000) } catch {}
+  }
+  requireData(typeof worktree === 'string' && worktree.includes('::'))
+  const chosenModel = model || (targetAgent === 'antigravity' ? 'gemini-4-neon' : 'gpt-6.3-astra')
+  const chosenEffort = effort || 'high'
+  const spec = `【任务转交】原 Worker (${dispatchId || '未知'}) 已停止。请先检查当前工作区 git status / git diff 已有进度，继续完成原任务。`
+  const cmd = ['orchestration', 'worker-start', '--worktree', 'id:' + worktree, '--agent', targetAgent,
+    '--model', chosenModel, '--effort', chosenEffort, '--spec', spec]
+  if (Number.isSafeInteger(item) && item > 0) cmd.push('--item', String(item))
+  const res = await runOrca(cmd, 90000)
+  if (switchBot && bot) {
+    await switchBotAgent({bot, agent: targetAgent, model: chosenModel, effort: chosenEffort})
+  }
+  return {ok: true, action: 'handoffWorker', mode: 'direct', targetAgent, model: chosenModel, detail: `已在原工作区启动 ${targetAgent} (${chosenModel})`, result: res}
+}
+
+export async function switchBotAgent({bot, agent, model = '', effort = ''}) {
+  requireData(typeof bot === 'string' && BOT_RE.test(bot))
+  requireData(AGENTS.has(agent))
+  if (model) requireData(MODEL_RE.test(model))
+  if (effort) requireData(EFFORTS.has(effort))
+  const chosenModel = model || (agent === 'antigravity' ? 'gemini-4-neon' : 'gpt-6.3-astra')
+  const chosenEffort = effort || 'high'
+  const res = await runOrca(['bot', 'set', '--bot', bot, '--agent', agent, '--model', chosenModel, '--effort', chosenEffort])
+  return {ok: true, action: 'switchBotAgent', bot, agent, model: chosenModel, effort: chosenEffort, detail: `${bot} 已切换至 ${agent} · ${chosenModel}`, result: res}
+}
+
+export async function switchAllBots({agent, model = '', effort = ''}) {
+  requireData(AGENTS.has(agent) || agent === 'default')
+  const args = ['models', 'switch', agent]
+  if (agent !== 'default' && model) { requireData(MODEL_RE.test(model)); args.push('--model', model) }
+  if (agent !== 'default' && effort) { requireData(EFFORTS.has(effort)); args.push('--effort', effort) }
+  const res = await runV4(args, 120000)
+  const detail = agent === 'default'
+    ? '已按岗位恢复全部 18 位 Bot 的默认引擎与模型配置'
+    : `全员默认引擎已切换至 ${agent}`
+  return {ok: true, action: 'switchAllBots', agent, detail, result: res}
+}
+
+export async function stopBotWorks({bot, dispatches = []}) {
+  requireData(typeof bot === 'string' && BOT_RE.test(bot))
+  const stopped = []
+  for (const id of dispatches) {
+    if (typeof id === 'string' && DISPATCH_RE.test(id)) {
+      try {
+        await runOrca(['orchestration', 'worker-stop', '--dispatch', id])
+        try { await runOrca(['orchestration', 'worker-release', '--dispatch', id], 15000) } catch {}
+        stopped.push(id)
+      } catch {}
+    }
+  }
+  return {ok: true, action: 'stopBotWorks', bot, stopped, detail: stopped.length ? `已停止并释放 ${bot} 的 ${stopped.length} 个 Worker` : `${bot} 当前无运行中 Worker`}
+}
+
+async function stopDispatchesList(dispatches = []) {
+  const stopped = []
+  for (const id of dispatches) {
+    if (typeof id === 'string' && DISPATCH_RE.test(id)) {
+      try {
+        await runOrca(['orchestration', 'worker-stop', '--dispatch', id])
+        try { await runOrca(['orchestration', 'worker-release', '--dispatch', id], 15000) } catch {}
+        stopped.push(id)
+      } catch {}
+    }
+  }
+  return stopped
+}
+
+export async function pauseTask({taskKey, items = [], bots = [], dispatches = [], reason = 'manual'}) {
+  requireData(typeof taskKey === 'string' && /^[A-Za-z0-9._-]{1,80}$/.test(taskKey))
+  const args = ['task', 'pause', taskKey, '--reason', String(reason || 'manual').slice(0, 120)]
+  if (Array.isArray(items) && items.length) args.push('--items', items.filter(n => Number.isSafeInteger(n) && n > 0).join(','))
+  if (Array.isArray(bots) && bots.length) args.push('--bots', bots.filter(b => typeof b === 'string' && BOT_RE.test(b)).join(','))
+  await runV4(args, 30000)
+  const stopped = await stopDispatchesList(dispatches)
+  return {
+    ok: true, action: 'pauseTask', taskKey, stopped, bots,
+    detail: `已按任务暂停 ${taskKey}（停止并释放 ${stopped.length} 个关联 Worker，屏蔽自动容灾，不影响其他任务）`
+  }
+}
+
+export async function stopTask({taskKey, items = [], bots = [], dispatches = [], reason = 'manual'}) {
+  requireData(typeof taskKey === 'string' && /^[A-Za-z0-9._-]{1,80}$/.test(taskKey))
+  const args = ['task', 'stop', taskKey, '--reason', String(reason || 'manual').slice(0, 120)]
+  if (Array.isArray(items) && items.length) args.push('--items', items.filter(n => Number.isSafeInteger(n) && n > 0).join(','))
+  if (Array.isArray(bots) && bots.length) args.push('--bots', bots.filter(b => typeof b === 'string' && BOT_RE.test(b)).join(','))
+  await runV4(args, 30000)
+  const stopped = await stopDispatchesList(dispatches)
+  return {
+    ok: true, action: 'stopTask', taskKey, stopped, bots,
+    detail: `已终止任务 ${taskKey}（停止并释放 ${stopped.length} 个关联 Worker；工作树已保留防丢代码）`
+  }
+}
+
+export async function resumeTask({taskKey}) {
+  requireData(typeof taskKey === 'string' && /^[A-Za-z0-9._-]{1,80}$/.test(taskKey))
+  await runV4(['task', 'resume', taskKey], 30000)
+  return {ok: true, action: 'resumeTask', taskKey, detail: `已恢复任务 ${taskKey}，允许派单与容灾续跑`}
+}
+
+export async function handoffBatch({works = [], targetAgent = 'antigravity', model = '', effort = 'high', switchBot = true}) {
+  requireData(AGENTS.has(targetAgent) && Array.isArray(works) && works.length > 0 && works.length <= 20)
+  const done = [], failed = []
+  for (const w of works) {
+    try {
+      const r = await handoffWorker({
+        bot: w.bot || '', item: Number(w.item) || 0, dispatchId: w.id || '',
+        targetAgent, model, effort, switchBot, worktree: w.worktree || ''
+      })
+      done.push(r)
+    } catch (err) {
+      failed.push({item: w.item, id: w.id, error: err?.message || String(err)})
+    }
+  }
+  return {
+    ok: failed.length === 0,
+    action: 'handoffBatch',
+    done, failed,
+    detail: `批量转交完成：成功 ${done.length} 项${failed.length ? `，失败 ${failed.length} 项` : ''}`
+  }
+}
+
+export async function pruneWorktrees({apply = false, includeCooling = false} = {}) {
+  const args = ['worktrees', 'prune']
+  if (apply) args.push('--apply')
+  if (includeCooling) args.push('--include-cooling')
+  const res = await runV4(args, 90000)
+  const extra = [
+    res.coolingCount ? `冷却中 ${res.coolingCount}` : '',
+    res.dirtyCount ? `含未提交改动已保护 ${res.dirtyCount}` : ''
+  ].filter(Boolean).join(' · ')
+  const detail = apply
+    ? `已回收 ${res.removedCount ?? 0} 个干净已关单工作树${extra ? `（${extra}）` : ''}`
+    : `可安全回收 ${res.reclaimableCount ?? 0} 个${extra ? ` · ${extra}` : ''}`
+  return {ok: true, action: 'pruneWorktrees', applied: Boolean(apply), detail, result: res}
+}
+
+export async function openChat({bot = '', worktree = ''} = {}) {
+  if (bot && bot !== '未归属') {
+    requireData(BOT_RE.test(bot))
+    const list = await runOrca(['bot', 'chats', '--bot', bot], 15000)
+    const chats = Array.isArray(list?.chats) ? list.chats : []
+    const target = chats.find(c => c.home && !c.closed) || chats.find(c => !c.closed)
+    if (target?.id) {
+      const res = await runOrca(['bot', 'chats', 'open', String(target.id), '--bot', bot, '--focus'], 15000)
+      return {ok: true, action: 'openChat', mode: 'bot-chat', bot, chatId: target.id, detail: `已打开 ${bot} 主对话`, result: res}
+    }
+  }
+  if (typeof worktree === 'string' && worktree.includes('::')) {
+    const res = await runOrca(['worktree', 'activate', '--worktree', 'id:' + worktree], 15000)
+    return {ok: true, action: 'openChat', mode: 'worktree', worktree, detail: '已在 Orca 打开对应工作树', result: res}
+  }
+  throw new Error('未找到可打开的对话或工作树')
+}

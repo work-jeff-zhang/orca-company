@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>公司运行</title>
+<link rel="stylesheet" href="monitor.css">
+<script defer src="monitor.js"></script>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M3 17h6l4-10 6 18 4-11 2 3h4"/></svg></div>
+    <h1>公司运行</h1>
+    <button id="coverage" aria-expanded="false" aria-controls="sources" title="查看数据来源与状态">采集中</button>
+    <span id="clock" class="muted"></span>
+    <button id="refresh" title="立即刷新" aria-label="刷新"><svg viewBox="0 0 24 24"><path d="M20 4v6h-6M4 20v-6h6M20 10a8 8 0 0 0-14-3M4 14a8 8 0 0 0 14 3"/></svg></button>
+  </div>
+  <section id="sources" hidden aria-label="数据来源">
+    <div id="health"></div>
+  </section>
+  <div id="quota-bar" class="quota-bar" aria-label="引擎额度"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <nav aria-label="主视图">
+    <button data-tab="live">实时运行</button>
+    <button data-tab="completed">已完成目标</button>
+    <button data-tab="org">公司架构</button>
+  </nav>
+</header>
+<main>
+  <div id="toolbar" class="filters" hidden>
+    <select id="project" aria-label="筛选项目"><option value="">全公司</option></select>
+    <input id="search" type="search" placeholder="搜索目标、Bot 或模型" aria-label="搜索">
+  </div>
+  <div id="view"><p class="empty">正在采集公司运行数据…</p></div>
+</main>
+<footer><p>Company Monitor 0.3.0 · 实时操控 & 战略分层</p></footer>
+</body>
+</html>

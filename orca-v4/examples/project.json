@@ -1,0 +1,26 @@
+{
+  "code": "EXAMPLE",
+  "name": "Example",
+  "repo": "example-org/example",
+  "description": "示例项目，正式登记前替换项目和成员信息。",
+  "visibility": "private",
+  "lead": "Example-Lead",
+  "members": [
+    "Example-Dev",
+    "Example-Lead",
+    "Example-QA"
+  ],
+  "stages": {
+    "DEV": "Example-Dev",
+    "QA": "Example-QA"
+  },
+  "depends_on": {
+    "QA": [
+      "DEV"
+    ]
+  },
+  "cross_plan": [
+    "DEV",
+    "QA"
+  ]
+}
