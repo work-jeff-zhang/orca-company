@@ -467,8 +467,11 @@ function renderLive() {
         dispatches: g.workIds || []
       }
       if (g.paused) {
-        const resumeBtn = el('button', 'btn primary', '恢复此任务')
-        resumeBtn.onclick = () => void execAction('action:resumeTask', {taskKey: g.key}, resumeBtn)
+        const resumeBtn = el('button', 'btn primary', '恢复并续跑')
+        resumeBtn.onclick = () => void execAction('action:resumeTask', {
+          taskKey: g.key,
+          works: g.resumeWorks || []
+        }, resumeBtn)
         ctrl.append(resumeBtn)
       } else {
         const liveBotCount = g.activeBotsCount || 0

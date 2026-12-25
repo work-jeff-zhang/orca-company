@@ -679,7 +679,10 @@ export function projectView(input, now = Date.now()) {
       paused: Boolean(pauseEntry),
       pauseState: pauseEntry?.state || '',
       pauseReason: pauseEntry?.reason || '',
-      workIds: gWorks.map(w => w.id)
+      workIds: gWorks.map(w => w.id),
+      resumeWorks: gWorks.map(w => ({
+        id: w.id, bot: w.bot, item: w.item || 0, agent: w.agent || '', worktree: w.worktree || ''
+      }))
     })
   }
 

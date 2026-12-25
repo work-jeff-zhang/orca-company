@@ -175,10 +175,33 @@ export async function stopTask({taskKey, items = [], bots = [], dispatches = [],
   }
 }
 
-export async function resumeTask({taskKey}) {
+export async function resumeTask({taskKey, works = [], targetAgent = ''}) {
   requireData(typeof taskKey === 'string' && /^[A-Za-z0-9._-]{1,80}$/.test(taskKey))
   await runV4(['task', 'resume', taskKey], 30000)
-  return {ok: true, action: 'resumeTask', taskKey, detail: `已恢复任务 ${taskKey}，允许派单与容灾续跑`}
+  const resumed = [], failed = []
+  const list = Array.isArray(works) ? works.slice(0, 10) : []
+  for (const w of list) {
+    try {
+      const bot = w.bot && w.bot !== '未归属' ? w.bot : ''
+      const item = Number(w.item) || 0
+      if (!bot && !w.worktree) continue
+      const agent = targetAgent || (w.agent === 'codex' ? 'antigravity' : (w.agent || 'antigravity'))
+      const res = await handoffWorker({
+        bot, item, dispatchId: w.id || '', targetAgent: agent,
+        model: agent === 'antigravity' ? 'gemini-4-neon' : '', effort: 'medium',
+        switchBot: false, worktree: w.worktree || ''
+      })
+      resumed.push({item, bot, detail: res.detail})
+    } catch (err) {
+      failed.push({item: Number(w.item) || 0, bot: w.bot || '', error: String(err?.message || err).slice(0, 180)})
+    }
+  }
+  const summary = resumed.length
+    ? `已恢复任务 ${taskKey}，并重新拉起 ${resumed.length} 个 Worker${failed.length ? `（${failed.length} 个失败）` : ''}`
+    : failed.length
+      ? `已解除任务 ${taskKey} 冻结，但拉起 Worker 失败 ${failed.length} 个：${failed[0].error}`
+      : `已恢复任务 ${taskKey}，允许派单与容灾续跑（当前无可拉起的已停 Worker）`
+  return {ok: failed.length === 0 || resumed.length > 0, action: 'resumeTask', taskKey, resumed, failed, detail: summary}
 }
 
 export async function handoffBatch({works = [], targetAgent = 'antigravity', model = '', effort = 'high', switchBot = true}) {
