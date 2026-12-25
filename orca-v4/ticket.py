@@ -68,8 +68,12 @@ def run(a):
         b.check(a.proof.strip(),'必须记录最终依据')
         b.check(set(index)==set(['']+state['plan']) and all(verified(s) for s in state['plan']),
                 '仍有未验收、缺失或已更新的交付物')
-        b.cli('bot','item','set',master['number'],'--expected-version',master['version'],
-              '--status','done','--comment','已核对所有计划环节的交付版本。'+a.proof)
+        ext=breaker.externalize_comment(b.PID,a.key,master['number'],'已核对所有计划环节的交付版本。'+a.proof)
+        cmd=['bot','item','set',master['number'],'--expected-version',master['version'],
+             '--status','done','--comment',ext['comment']]
+        if ext.get('vault_file'):
+            cmd+=['--file',ext['vault_file']]
+        b.cli(*cmd)
         print('主单已关闭',master['number'])
         return
     step=a.step

@@ -74,6 +74,12 @@ class CoreTests(unittest.TestCase):
             finally:
                 a.runtime = old_rt
 
+        short_ext = breaker.externalize_comment('UNKNOWN', 'K-1', 1, '简短结论', limit=500)
+        self.assertFalse(short_ext['externalized'])
+        long_ext = breaker.externalize_comment('UNKNOWN', 'K-1', 1, '长证据' * 300, limit=500)
+        self.assertTrue(long_ext['externalized'])
+        self.assertLessEqual(len(long_ext['comment']), 520)
+
     def test_qa_domain_words_and_single_review_checked(self):
         qa_task = smart.classify('复验权限隔离、身份认证、架构和数据隔离边界', stage='QA')
         self.assertNotEqual(qa_task['level'], 'critical')

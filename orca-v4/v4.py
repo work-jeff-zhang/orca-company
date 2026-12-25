@@ -30,7 +30,8 @@ def check_vaults():
         all_notes={x.relative_to(folder).with_suffix('').as_posix() for x in folder.rglob('*.md')}
         for note in sorted(all_notes):
             text=a.safe(folder/(note+'.md')).read_text()
-            for part in re.findall(r'\[\[([^\]]+)\]\]',text):
+            scan_text=re.sub(r'```[\s\S]*?```|`[^`\n]+`','',text)
+            for part in re.findall(r'\[\[([^\]]+)\]\]',scan_text):
                 target=part.split('|')[0].split('#')[0].removesuffix('.md')
                 if not target:continue
                 check(target in all_notes or any(x.endswith('/'+target) for x in all_notes),'失效笔记链接 '+note+' → '+target)
