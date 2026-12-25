@@ -171,25 +171,31 @@ function dispatch(row, link = false) {
     (typeof row.projection?.workspace?.id === 'string' ? row.projection.workspace.id : '')
   const rawState = ref(row.state || row.workerState || row.status || row.dispatchStatus)
   const activity = ref(row.projection?.stage?.activity)
+  const detail = ref(row.projection?.stage?.detail)
+  const projAttn = row.projection?.attention
+  const projCats = Array.isArray(projAttn?.categories) ? projAttn.categories : []
+  const rowAttn = Array.isArray(row.attention) ? row.attention : []
+  const hasPermCategory = [...projCats, ...rowAttn].some(a => /blocked|question|permission|escalation/.test(String(a)))
+  const attention = activity === 'blocked' || projAttn?.requiresAction === true || hasPermCategory
   return {
     id, run: ref(row.runId), task: ref(row.taskId),
     terminal: ref(row.terminal || row.terminalId || row.agentTerminalHandle),
     botId: ref(row.botId || row.bot?.botId), parent: ref(row.creatorDispatchId),
     latest: link ? ref(row.latest) : '', follow: ref(row.followUpOf), retry: ref(row.retryOf || row.retryOfDispatchId),
     state: rawState === 'ready' && activity === 'working' ? 'working'
-      : rawState === 'ready' && (activity === 'blocked' || activity === 'waiting') ? activity
+      : rawState === 'ready' && activity === 'blocked' ? 'blocked'
+      : rawState === 'ready' && activity === 'waiting'
+        ? (projAttn?.requiresAction === false && !hasPermCategory ? (detail === 'input_accepted' ? 'working' : 'starting') : 'waiting')
       : rawState,
     activity,
-    detail: ref(row.projection?.stage?.detail),
+    detail,
     terminalState: ref(row.terminalState || row.resource?.releaseState),
     outcome: ref(row.outcome || row.projection?.outcome), lost: row.stopReason === 'lost',
     settled: row.dispatchStatus === 'completed' && row.workerState === 'succeeded' &&
       row.projection?.outcome === 'succeeded' && row.projection?.attention?.requiresAction === false &&
       row.projection.host?.kind === 'local' && row.projection.dispatchId === id &&
       row.projection.taskId === row.taskId && row.projection.runId === row.runId,
-    attention: activity === 'blocked' ||
-      (Array.isArray(row.attention) && row.attention.some(a => /blocked|question|permission|escalation/.test(a))) ||
-      row.projection?.attention?.requiresAction === true,
+    attention,
     start: time(row.startedAt), end: time(row.settledAt || row.completedAt),
     progress: time(row.lastActivityAt || row.projection?.evidence?.lastObservedAt),
     agent: agentName, model: modelName, worktree
@@ -225,8 +231,10 @@ export function itemsOf(data, role) {
     requireData(row.owner?.botId === role.id && ref(row.uid) && Number.isSafeInteger(n) && n > 0 && Number.isSafeInteger(row.version))
     const status = ref(row.status).replaceAll('-', '_')
     const links = (row.links || []).filter(l => l.kind === 'dispatch' && ref(l.ref)).map(l => dispatch(l, true))
+    const rawChatId = typeof row.chat?.id === 'string' ? row.chat.id : ''
+    const chatId = rawChatId && !rawChatId.startsWith('run:') ? ref(rawChatId) : ''
     return {
-      n, uid: row.uid, version: row.version, closedAt: time(row.closedAt), title: label(row.title, 110), status, links,
+      n, uid: row.uid, version: row.version, closedAt: time(row.closedAt), title: label(row.title, 110), status, links, chatId,
       project: role.project, role: role.name, owner: role.id, madeBy: ref(row.madeBy?.botId),
       needsOwner: status === 'needs_you' || (row.assignee?.kind === 'owner' && ['planned', 'in_progress', 'working', 'waiting'].includes(status)),
       updated: time(row.lastActivityAt || row.updatedAt || row.createdAt)

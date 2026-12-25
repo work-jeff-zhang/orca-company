@@ -5,6 +5,7 @@ import {argsFor,botRunsOf,itemsOf,plansOf,rosterOf,workersOf,quotaFromAccounts} 
 import {handleRpc,TOOLS} from '../src/mcp-server.mjs'
 import {evaluateAutoFailover,DEFAULT_FAILOVER_CONFIG} from '../src/failover.mjs'
 import {projectView,stallDetector} from '../src/domain.mjs'
+import {pickBestChat} from '../src/actions.mjs'
 import {collector} from '../src/collect.mjs'
 import {messagesOf,messageView} from '../src/messages.mjs'
 import {candidates,retryEvidence,historyStore} from '../src/resolution.mjs'
@@ -638,5 +639,121 @@ test('v0.4.5 filters settled orphan failed workers and tracks accurate fleet & p
   const m2 = projectView({config, roster: agyRoster, items: parseItems([devItem]), workers: parsedBlocked})
   assert.equal(m2.live.waitingPermissions.length, 1)
   assert.equal(m2.live.waitingPermissions[0].item, 54)
+  assert.equal(m2.live.works[0].status, '待你点允许')
+})
+
+test('v0.5.3 paused task resumeWorks includes stopped workers of open items while skipping waiting leads and succeeded workers',()=>{
+  const agyRoster = roster.map(r => ({...r, agent: 'antigravity'}))
+  const leadItem = raw(62, 'SUT-Lead', '[SUT-ENTERPRISE-UI-001] 融合企业模式 UI', 'waiting', [])
+  const devItem = raw(63, 'SUT-Dev', '[SUT-ENTERPRISE-UI-001/DEV] 开发融合', 'in_progress', [
+    {kind: 'dispatch', ref: 'ctx_86137eae15d0', state: 'stopped', agent: 'antigravity', startedAt: 1000, settledAt: 2000}
+  ])
+  const qaDoneWorkerItem = raw(64, 'SUT-Dev', '[SUT-ENTERPRISE-UI-001/QA] 独立复验', 'in_progress', [
+    {kind: 'dispatch', ref: 'ctx_qa_ok', state: 'succeeded', agent: 'antigravity', startedAt: 2100, settledAt: 2500}
+  ])
+  const parsedWorkers = workersOf({workers: [
+    {dispatchId: 'ctx_86137eae15d0', state: 'stopped', terminalState: 'released', resource: {worktreeId: 'repo-1::/tmp/sut/candlefish'}},
+    {dispatchId: 'ctx_qa_ok', state: 'succeeded', terminalState: 'released', resource: {worktreeId: 'repo-1::/tmp/sut/qa-wt'}}
+  ]}).list
+  const pausedTasks = {
+    tasks: {
+      'SUT-ENTERPRISE-UI-001': {state: 'paused', reason: 'manual', items: [62, 63, 64], bots: ['SUT-Lead', 'SUT-Dev']}
+    }
+  }
+  const m = projectView({
+    config, roster: agyRoster,
+    items: parseItems([leadItem, devItem, qaDoneWorkerItem]),
+    workers: parsedWorkers,
+    pausedTasks
+  })
+  assert.equal(m.live.works.length, 0)
+  const g = m.live.goals.find(x => x.key === 'SUT-ENTERPRISE-UI-001')
+  assert.ok(g)
+  assert.equal(g.paused, true)
+  assert.equal(g.resumeWorks.length, 1)
+  assert.deepEqual(g.resumeWorks[0], {
+    id: 'ctx_86137eae15d0',
+    bot: 'SUT-Dev',
+    item: 63,
+    agent: 'antigravity',
+    worktree: 'repo-1::/tmp/sut/candlefish'
+  })
+})
+
+test('v0.5.4 openChat targets active task chat instead of default Home and carries worktree/chatId in live graph',()=>{
+  const chats = [
+    {id: 'home-chat-1', title: 'Home', lastActivityAt: 1000, home: true, closed: false},
+    {id: 'task-chat-2', title: 'Commander: 本机体验', lastActivityAt: 3000, home: false, closed: false},
+    {id: 'bot-group-member-9', title: 'SUT 项目群', lastActivityAt: 4000, home: false, closed: false}
+  ]
+  assert.equal(pickBestChat(chats)?.id, 'task-chat-2')
+  assert.equal(pickBestChat(chats, 'orca_session_id:home-chat-1')?.id, 'home-chat-1')
+
+  const agyRoster = roster.map(r => ({...r, agent: 'antigravity'}))
+  const botRuns = {
+    list: [{
+      id: ids['SUT-Lead'],
+      chats: [
+        {id: 'orca_session_id:home-chat-1', state: 'done', at: 1000, failed: false},
+        {id: 'orca_session_id:task-chat-2', state: 'working', at: 3000, failed: false}
+      ],
+      uncertain: false, failedReason: ''
+    }],
+    partial: false
+  }
+  const devItem = {
+    ...raw(63, 'SUT-Dev', '[SUT-GOAL-9/DEV] 开发', 'in_progress', [{kind: 'dispatch', ref: 'ctx_run_1'}]),
+    chat: {id: 'dev-task-chat-7', kind: 'chat'}
+  }
+  const parsedWorkers = workersOf({workers: [
+    {dispatchId: 'ctx_run_1', state: 'working', resource: {worktreeId: 'repo-1::/tmp/sut/candlefish'}}
+  ]}).list
+  const m = projectView({
+    config, roster: agyRoster, botRuns,
+    items: parseItems([devItem]),
+    workers: parsedWorkers
+  })
+  const leadBot = m.live.bots.find(b => b.name === 'SUT-Lead')
+  assert.equal(leadBot?.activeChatId, 'task-chat-2')
+  const devBot = m.live.bots.find(b => b.name === 'SUT-Dev')
+  assert.equal(devBot?.activeChatId, 'dev-task-chat-7')
+  assert.equal(m.live.works[0]?.chatId, 'dev-task-chat-7')
+  assert.equal(m.live.works[0]?.worktree, 'repo-1::/tmp/sut/candlefish')
+})
+
+test('v0.5.5 suppresses false waitingPerm alarm when projection.attention.requiresAction is explicitly false',()=>{
+  const agyRoster = roster.map(r => ({...r, agent: 'antigravity'}))
+  const devItem = raw(66, 'SUT-Lead', '[SUT-EXP-001] 本机体验', 'in_progress', [{kind: 'dispatch', ref: 'ctx_startup_1'}])
+  const parsedWorkers = workersOf({workers: [{
+    dispatchId: 'ctx_startup_1', workerState: 'ready', dispatchStatus: 'dispatched',
+    projection: {
+      host: {kind: 'local'},
+      stage: {worker: 'ready', detail: 'input_accepted', activity: 'waiting'},
+      provider: {id: 'antigravity', model: 'gemini-4-neon'},
+      attention: {categories: [], requiresAction: false}
+    }
+  }]}).list
+  assert.equal(parsedWorkers[0].attention, false)
+  assert.equal(parsedWorkers[0].state, 'working')
+  const m = projectView({config, roster: agyRoster, items: parseItems([devItem]), workers: parsedWorkers})
+  assert.equal(m.live.waitingPermissions.length, 0)
+  assert.equal(m.live.works[0].waitingPerm, false)
+  assert.equal(m.live.works[0].status, '执行中')
+
+  // v0.5.6: Orca reports real permission prompts as activity='blocked' even while requiresAction is false
+  const blockedWorker = workersOf({workers: [{
+    dispatchId: 'ctx_startup_1', workerState: 'ready', dispatchStatus: 'dispatched',
+    projection: {
+      host: {kind: 'local'},
+      stage: {worker: 'ready', detail: 'input_accepted', activity: 'blocked'},
+      provider: {id: 'antigravity', model: 'gemini-4-neon'},
+      attention: {categories: [], requiresAction: false}
+    }
+  }]}).list
+  assert.equal(blockedWorker[0].attention, true)
+  assert.equal(blockedWorker[0].state, 'blocked')
+  const m2 = projectView({config, roster: agyRoster, items: parseItems([devItem]), workers: blockedWorker})
+  assert.equal(m2.live.waitingPermissions.length, 1)
+  assert.equal(m2.live.works[0].waitingPerm, true)
   assert.equal(m2.live.works[0].status, '待你点允许')
 })

@@ -391,9 +391,14 @@ function renderLive() {
     bar.append(el('span', '', `后台 Worker / Bot 等待权限审批：${labels}`))
     const first = waitingPerms[0]
     const btnRow = el('div', 'drawer-row')
-    if (first.bot && first.bot !== '未归属') {
+    if ((first.bot && first.bot !== '未归属') || (first.worktree && first.worktree.includes('::'))) {
       const openBtn = el('button', 'btn primary', '打开对话 →')
-      openBtn.onclick = () => void execAction('action:openChat', {bot: first.bot, worktree: ''}, openBtn)
+      openBtn.onclick = () => void execAction('action:openChat', {
+        bot: first.bot !== '未归属' ? first.bot : '',
+        chatId: first.chatId || '',
+        worktree: first.worktree || '',
+        preferWorktree: first.kind === 'worker'
+      }, openBtn)
       btnRow.append(openBtn)
     }
     if (first.workId || first.bot) {
@@ -467,7 +472,8 @@ function renderLive() {
         dispatches: g.workIds || []
       }
       if (g.paused) {
-        const resumeBtn = el('button', 'btn primary', '恢复并续跑')
+        const resumeCount = (g.resumeWorks || []).length
+        const resumeBtn = el('button', 'btn primary', resumeCount ? `恢复并续跑 (${resumeCount} Work)` : '恢复并续跑')
         resumeBtn.onclick = () => void execAction('action:resumeTask', {
           taskKey: g.key,
           works: g.resumeWorks || []
@@ -540,7 +546,7 @@ function renderLive() {
     )
     const actions = el('div', 'node-actions')
     const openBot = el('button', 'btn primary', '打开对话 →')
-    openBot.onclick = () => void execAction('action:openChat', {bot: b.name, worktree: ''}, openBot)
+    openBot.onclick = () => void execAction('action:openChat', {bot: b.name, chatId: b.activeChatId || '', worktree: ''}, openBot)
     actions.append(openBot)
     const sw = el('button', 'btn', b.agent === 'antigravity' ? '切回 Codex' : '切换 AGY')
     sw.onclick = () => {
@@ -585,7 +591,12 @@ function renderLive() {
     const actions = el('div', 'node-actions')
     if ((w.bot && w.bot !== '未归属') || (w.worktree && w.worktree.includes('::'))) {
       const openW = el('button', 'btn' + (w.waitingPerm ? ' primary' : ''), '打开对话 →')
-      openW.onclick = () => void execAction('action:openChat', {bot: w.bot !== '未归属' ? w.bot : '', worktree: w.worktree || ''}, openW)
+      openW.onclick = () => void execAction('action:openChat', {
+        bot: w.bot !== '未归属' ? w.bot : '',
+        chatId: w.chatId || '',
+        worktree: w.worktree || '',
+        preferWorktree: true
+      }, openW)
       actions.append(openW)
     }
     if (w.canStop) {

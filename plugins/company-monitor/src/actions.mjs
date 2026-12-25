@@ -15,6 +15,7 @@ export function pythonBin() {
 }
 const DISPATCH_RE = /^ctx_[\w-]{1,120}$/
 const BOT_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/
+const CHAT_ID_RE = /^(?:chat:)?(?:orca_session_id:)?[A-Za-z0-9._:-]{1,120}$/
 const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,99}$/
 const AGENTS = new Set(['codex', 'antigravity'])
 const EFFORTS = new Set(['low', 'medium', 'high', 'xhigh'])
@@ -53,7 +54,7 @@ export async function stopWorker({dispatchId}) {
   return {ok: true, action: 'stopWorker', dispatchId, detail: '已停止并释放 Worker ' + dispatchId, result: res}
 }
 
-export async function handoffWorker({bot, item, dispatchId, targetAgent = 'antigravity', model = '', effort = '', switchBot = false, worktree = ''}) {
+export async function handoffWorker({bot, item, dispatchId, targetAgent = 'antigravity', model = '', effort = '', switchBot = false, worktree = '', reason = '公司运行面板手动转交'}) {
   requireData(AGENTS.has(targetAgent))
   if (model) requireData(MODEL_RE.test(model))
   if (effort) requireData(EFFORTS.has(effort))
@@ -62,7 +63,7 @@ export async function handoffWorker({bot, item, dispatchId, targetAgent = 'antig
 
   // Preferred path: managed v4.py handoff preserves receipt & acceptance chain.
   if (bot && Number.isSafeInteger(item) && item > 0) {
-    const args = ['auto', 'handoff', bot, String(item), '--to', targetAgent, '--reason', '公司运行面板手动转交']
+    const args = ['auto', 'handoff', bot, String(item), '--to', targetAgent, '--reason', String(reason || '公司运行面板手动转交').slice(0, 120)]
     if (model) args.push('--model', model)
     if (effort) args.push('--effort', effort)
     if (switchBot) args.push('--switch-bot')
@@ -189,7 +190,7 @@ export async function resumeTask({taskKey, works = [], targetAgent = ''}) {
       const res = await handoffWorker({
         bot, item, dispatchId: w.id || '', targetAgent: agent,
         model: agent === 'antigravity' ? 'gemini-4-neon' : '', effort: 'medium',
-        switchBot: false, worktree: w.worktree || ''
+        switchBot: false, worktree: w.worktree || '', reason: '公司运行面板恢复任务续跑'
       })
       resumed.push({item, bot, detail: res.detail})
     } catch (err) {
@@ -241,20 +242,66 @@ export async function pruneWorktrees({apply = false, includeCooling = false} = {
   return {ok: true, action: 'pruneWorktrees', applied: Boolean(apply), detail, result: res}
 }
 
-export async function openChat({bot = '', worktree = ''} = {}) {
-  if (bot && bot !== '未归属') {
-    requireData(BOT_RE.test(bot))
+export function pickBestChat(chats = [], preferredChatId = '') {
+  const list = Array.isArray(chats) ? chats.filter(c => c && c.id) : []
+  const norm = id => String(id || '').replace(/^(?:chat:)?(?:orca_session_id:)?/, '')
+  const wanted = norm(preferredChatId)
+  if (wanted) {
+    const exact = list.find(c => norm(c.id) === wanted)
+    if (exact) return exact
+  }
+  const openChats = list.filter(c => !c.closed)
+  const pool = openChats.length ? openChats : list
+  const direct = pool.filter(c => !String(c.id).startsWith('bot-group-member-'))
+  const candidates = direct.length ? direct : pool
+  return [...candidates].sort((a, b) =>
+    (Number(b.lastActivityAt) || 0) - (Number(a.lastActivityAt) || 0) ||
+    Number(Boolean(b.home)) - Number(Boolean(a.home))
+  )[0] || null
+}
+
+export async function openChat({bot = '', chatId = '', worktree = '', preferWorktree = false} = {}) {
+  const canWorktree = typeof worktree === 'string' && worktree.includes('::')
+  const canBot = Boolean(bot && bot !== '未归属')
+  if (canBot) requireData(BOT_RE.test(bot))
+  if (chatId) requireData(typeof chatId === 'string' && CHAT_ID_RE.test(chatId))
+
+  async function tryOpenWorktree() {
+    if (!canWorktree) return null
+    const res = await runOrca(['worktree', 'activate', '--worktree', 'id:' + worktree], 15000)
+    return {ok: true, action: 'openChat', mode: 'worktree', worktree, detail: '已在 Orca 打开对应 Worker 工作树', result: res}
+  }
+
+  async function tryOpenBotChat() {
+    if (!canBot) return null
+    if (chatId) {
+      try {
+        const res = await runOrca(['bot', 'chats', 'open', String(chatId), '--bot', bot, '--focus'], 15000)
+        return {ok: true, action: 'openChat', mode: 'bot-chat', bot, chatId, detail: `已打开 ${bot} 当前活跃对话`, result: res}
+      } catch {}
+    }
     const list = await runOrca(['bot', 'chats', '--bot', bot], 15000)
-    const chats = Array.isArray(list?.chats) ? list.chats : []
-    const target = chats.find(c => c.home && !c.closed) || chats.find(c => !c.closed)
+    const target = pickBestChat(list?.chats, chatId)
     if (target?.id) {
       const res = await runOrca(['bot', 'chats', 'open', String(target.id), '--bot', bot, '--focus'], 15000)
-      return {ok: true, action: 'openChat', mode: 'bot-chat', bot, chatId: target.id, detail: `已打开 ${bot} 主对话`, result: res}
+      const label = target.title ? `「${String(target.title).slice(0, 32)}」` : '最近活跃对话'
+      return {ok: true, action: 'openChat', mode: 'bot-chat', bot, chatId: target.id, detail: `已打开 ${bot} 对话 ${label}`, result: res}
     }
+    return null
   }
-  if (typeof worktree === 'string' && worktree.includes('::')) {
-    const res = await runOrca(['worktree', 'activate', '--worktree', 'id:' + worktree], 15000)
-    return {ok: true, action: 'openChat', mode: 'worktree', worktree, detail: '已在 Orca 打开对应工作树', result: res}
+
+  if (preferWorktree && canWorktree) {
+    try {
+      const wtRes = await tryOpenWorktree()
+      if (wtRes) return wtRes
+    } catch {}
+    const botRes = await tryOpenBotChat()
+    if (botRes) return botRes
+  } else {
+    const botRes = await tryOpenBotChat()
+    if (botRes) return botRes
+    const wtRes = await tryOpenWorktree()
+    if (wtRes) return wtRes
   }
   throw new Error('未找到可打开的对话或工作树')
 }

@@ -53,6 +53,14 @@ function ownTurns(home, dispatched, partial) {
   return out
 }
 
+function activeChatIdOf(home, dispatched) {
+  if (!home?.chats?.length) return ''
+  const nonDispatched = home.chats.filter(a => !dispatched.has(a.id))
+  const rank = a => (a.state === 'blocked' || a.state === 'waiting') ? 3 : a.state === 'working' ? 2 : a.failed ? 1 : 0
+  const best = [...nonDispatched].sort((a, b) => rank(b) - rank(a) || (b.at || 0) - (a.at || 0))[0]
+  return best?.id ? best.id.replace(/^orca_session_id:/, '') : ''
+}
+
 function session(home, knownTerminals) {
   if (!home) return '未核实'
   const agents = home.agents.filter(a => !knownTerminals.has(a.terminal))
@@ -171,7 +179,9 @@ export function projectView(input, now = Date.now()) {
     if (bot.agent) member.agent = bot.agent
     member.session = session(host?.sessions.find(h => h.id === bot.id), knownTerminals)
     const runs = input.botRuns
-    member.bot = ownTurns(runs?.list.find(h => h.id === bot.id), knownTerminals, runs?.partial)
+    const homeRun = runs?.list.find(h => h.id === bot.id)
+    member.bot = ownTurns(homeRun, knownTerminals, runs?.partial)
+    member.activeChatId = activeChatIdOf(homeRun, knownTerminals)
   }
   for (const row of items) {
     const team = teams.find(t => t.code === row.project)
@@ -201,7 +211,7 @@ export function projectView(input, now = Date.now()) {
     const item = {
       n: row.n, role: row.role, project: row.project, stage, title: target(row.title),
       status: row.stale ? '上次 · ' + (states[row.status] || '未知') : states[row.status] || '待核对',
-      rawStatus: row.status, at: row.updated, closedAt: row.closedAt || 0,
+      rawStatus: row.status, at: row.updated, closedAt: row.closedAt || 0, chatId: row.chatId || '',
       stale: !!row.stale, dispatches: [], needs: !row.stale && row.needsOwner
     }
     goal.items.push(item)
@@ -273,11 +283,11 @@ export function projectView(input, now = Date.now()) {
     const nodeTokenSource = hist?.totalTokens > 0 ? 'exact' : (td?.tokenSource || '')
     const node = {
       id, run: d.run, task: d.task, rel, from: d.follow || d.retry || d.parent,
-      start: d.start, end: d.end, status: d.status,
+      start: d.start, end: d.end, status: d.status, rawState: d.state || '',
       agent: d.agent, model: d.model, worktree: d.worktree,
       tokens: nodeTokens, tokenSource: nodeTokenSource,
       stalled: stalled.has(id),
-      waitingPerm: Boolean(d.activity === 'blocked' || d.attention || d.status === '等待输入')
+      waitingPerm: Boolean(d.attention)
     }
     item.dispatches.push(node)
     goal.at = Math.max(goal.at, d.start, d.end)
@@ -570,7 +580,7 @@ export function projectView(input, now = Date.now()) {
           agent: d.agent || members.get(config.roles.find(r => r.name === item.role)?.id)?.agent || '',
           model: d.model || '', status: d.waitingPerm ? '待你点允许' : d.status, stalled: d.stalled,
           waitingPerm: !!d.waitingPerm,
-          start: d.start, worktree: d.worktree || '',
+          start: d.start, worktree: d.worktree || '', chatId: item.chatId || '',
           canStop: ['执行中', '已派发', '等待输入'].includes(d.status) || !!d.waitingPerm,
           canHandoff: true
         })
@@ -600,12 +610,14 @@ export function projectView(input, now = Date.now()) {
       m.needs > 0 ? '等我决定' :
       myWorks.some(w => w.status === '执行失败') ? 'Worker 失败' :
       myWorks.length ? myWorks[0].status : m.session
+    const fallbackChatId = myWorks.find(w => w.chatId)?.chatId || ''
     activeBots.push({
       name: m.name, project: m.project, roleLabel: m.roleLabel,
       agent: m.agent || 'codex', model: m.model || '', effort: m.effort || '',
       paused: !!m.paused, status, failed: !!m.bot?.failed, failedReason: m.bot?.failedReason || '',
       workingChats: m.bot?.working || 0, waitingChats: m.bot?.waiting || 0,
-      runningWorkers: m.running, dispatches: myWorks.map(w => w.id)
+      runningWorkers: m.running, dispatches: myWorks.map(w => w.id),
+      activeChatId: m.activeChatId || fallbackChatId
     })
   }
   const botMap = new Map(activeBots.map(b => [b.name, b]))
@@ -666,6 +678,35 @@ export function projectView(input, now = Date.now()) {
     const activeBotsCount = taskBots.filter(b => botMap.has(b)).length
     const pauseEntry = pausedMap[g.key] || Object.values(pausedMap).find(e => Array.isArray(e?.items) && e.items.some(n => itemNumbers.includes(n))) || null
     if (pauseEntry?.state === 'stopped') continue
+    const resumeWorks = gWorks.map(w => ({
+      id: w.id, bot: w.bot, item: w.item || 0, agent: w.agent || '', worktree: w.worktree || ''
+    }))
+    const seenResumeItems = new Set(resumeWorks.map(w => w.item).filter(Boolean))
+    for (const item of g.items) {
+      if (closed(item.rawStatus) || item.stale || seenResumeItems.has(item.n)) continue
+      const memberAgent = members.get(config.roles.find(r => r.name === item.role)?.id)?.agent || ''
+      const lastDispatch = item.dispatches.at(-1)
+      if (lastDispatch) {
+        if (['succeeded', 'completed'].includes(lastDispatch.rawState)) continue
+        seenResumeItems.add(item.n)
+        resumeWorks.push({
+          id: lastDispatch.id || '',
+          bot: item.role || '',
+          item: item.n || 0,
+          agent: lastDispatch.agent || memberAgent,
+          worktree: lastDispatch.worktree || ''
+        })
+      } else if (/^(?:DEV|QA)(?:-R\d+)?$/.test(item.stage || '') && ['in_progress', 'working', 'planned'].includes(item.rawStatus)) {
+        seenResumeItems.add(item.n)
+        resumeWorks.push({
+          id: '',
+          bot: item.role || '',
+          item: item.n || 0,
+          agent: memberAgent,
+          worktree: ''
+        })
+      }
+    }
     liveGoals.push({
       key: g.key, root: g.root || 0, title: g.title, projects: g.projects, owner: g.owner || '',
       status: pauseEntry ? '已暂停' : g.status,
@@ -680,9 +721,7 @@ export function projectView(input, now = Date.now()) {
       pauseState: pauseEntry?.state || '',
       pauseReason: pauseEntry?.reason || '',
       workIds: gWorks.map(w => w.id),
-      resumeWorks: gWorks.map(w => ({
-        id: w.id, bot: w.bot, item: w.item || 0, agent: w.agent || '', worktree: w.worktree || ''
-      }))
+      resumeWorks
     })
   }
 
@@ -740,10 +779,10 @@ export function projectView(input, now = Date.now()) {
 
   const waitingPermissions = [
     ...liveWorks.filter(w => w.waitingPerm || w.status === '待你点允许').map(w => ({
-      kind: 'worker', bot: w.bot, item: w.item || 0, workId: w.id, title: w.title
+      kind: 'worker', bot: w.bot, item: w.item || 0, workId: w.id, worktree: w.worktree || '', chatId: w.chatId || '', title: w.title
     })),
     ...activeBots.filter(b => b.status === 'Bot 待输入' || b.status === '需人工操作').map(b => ({
-      kind: 'bot', bot: b.name, item: 0, workId: '', title: b.name + ' 主聊天等待审批/输入'
+      kind: 'bot', bot: b.name, item: 0, workId: '', worktree: '', chatId: b.activeChatId || '', title: b.name + ' 主聊天等待审批/输入'
     }))
   ]
 
