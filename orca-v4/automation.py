@@ -80,11 +80,11 @@ def review(n,t,material,*,external=False,trial=False,binding=None,criteria='',re
     if binding:
         binding_reviews=[e for e in history() if e.get('purpose')=='review' and e.get('binding')==binding]
         previous=binding_reviews[-1] if binding_reviews and binding_reviews[-1].get('digest')==digest else next((e for e in reversed(binding_reviews) if e['digest']==digest),None)
-        if previous and previous['status']!='未完成':
-            check(checked(previous),'本版本未通过，须提供新成果或补充核验依据，禁止重复抽取答案')
-            return previous,[]
         import breaker
         cutoff=breaker.resumed_at(task_key=t.get('task_key',''),item=t.get('item',0))
+        if previous and previous['status']!='未完成' and (not cutoff or previous.get('at','')>cutoff):
+            check(checked(previous),'本版本未通过，须提供新成果或补充核验依据，禁止重复抽取答案')
+            return previous,[]
         scoped=[e for e in binding_reviews
                 if bool(e.get('dual'))==want_dual and (not cutoff or e.get('at','')>cutoff)]
         failed_reviews=sum(1 for e in scoped if e.get('status') not in ('双评通过','评审通过'))
@@ -383,7 +383,13 @@ def accept(p,master,child,step,flow,proof):
     decision=None
     need_review=bool(t['dual'] or work['dual'] or '-CROSS-' in master['title'])
     if need_review:
-        t=dict(t,dual=(step!='DEV' and t['level']=='critical'))
+        _km=re.match(r'^\[([^\]]+)\]',master.get('title','') or '')
+        t=dict(
+            t,
+            dual=(step!='DEV' and t['level']=='critical'),
+            task_key=_km[1] if _km else '',
+            item=int(child['number']) if str(child.get('number','')).isdigit() else 0,
+        )
         criteria=''
         if step in ('DEV','QA'):
             criteria=('这是单项目阶段验收，当前仅审 '+step+' 的实际同版交付与复现证据。'
