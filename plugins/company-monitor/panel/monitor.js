@@ -627,7 +627,7 @@ function renderLive() {
       ),
       el('div', 'node-sub', [w.bot, w.stage, w.id.slice(-10), w.start ? '始于 ' + fmtTime(w.start) : ''].filter(Boolean).join(' · ')),
       append(el('div', 'node-tags'),
-        agentPill(w.agent, w.model || '模型待核对'),
+        agentPill(w.agent, w.model || (w.agent ? '默认模型' : '模型待核对')),
         w.project ? el('span', 'pill neutral', w.project) : ''
       )
     )

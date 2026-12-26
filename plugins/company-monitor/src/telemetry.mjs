@@ -15,6 +15,23 @@ function openRo(file) {
   }
 }
 
+export function extractSessionModel(rec) {
+  if (!rec || typeof rec !== 'object') return ''
+  const direct = label(rec.options?.model || rec.model, 80)
+  if (direct) return direct
+  const chain = Array.isArray(rec.providerHandleChain) ? rec.providerHandleChain : []
+  for (let i = chain.length - 1; i >= 0; i--) {
+    const raw = chain[i]?.handle?.resumeCursor
+    if (typeof raw !== 'string' || !raw.includes('model')) continue
+    try {
+      const cur = JSON.parse(raw)
+      const m = label(cur?.model, 80)
+      if (m) return m
+    } catch {}
+  }
+  return ''
+}
+
 function parseTurnTokens(payloadStr) {
   try {
     const obj = JSON.parse(payloadStr)
@@ -107,7 +124,7 @@ export function readLocalTelemetry(orcaDir = ORCA_DIR) {
           const rec = JSON.parse(r.record_json)
           sessionMeta.set(r.session_id, {
             agent: ref(rec.provider) || '',
-            model: label(rec.options?.model, 80) || '',
+            model: extractSessionModel(rec),
             effort: ref(rec.options?.effort) || ''
           })
         } catch {}

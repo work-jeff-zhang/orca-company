@@ -5,6 +5,7 @@ import {argsFor,botRunsOf,itemsOf,plansOf,rosterOf,workersOf,quotaFromAccounts} 
 import {handleRpc,TOOLS} from '../src/mcp-server.mjs'
 import {evaluateAutoFailover,DEFAULT_FAILOVER_CONFIG} from '../src/failover.mjs'
 import {projectView,stallDetector,unclosedDetector} from '../src/domain.mjs'
+import {extractSessionModel} from '../src/telemetry.mjs'
 import {pickBestChat} from '../src/actions.mjs'
 import {collector} from '../src/collect.mjs'
 import {messagesOf,messageView} from '../src/messages.mjs'
@@ -783,35 +784,49 @@ test('v0.5.12 likelyUnclosed enforces chatId isolation, strict terminal state, 1
     partial: false
   }
   const itemA = makeItem(71, 'chat-A', completedOld, now - 20 * 60_000)
-  const vOther = projectView({config, now, roster, botRuns: otherChatWorking, items: parseItems([itemA]), workers: []})
+  const vOther = projectView({config, roster, botRuns: otherChatWorking, items: parseItems([itemA]), workers: []}, now)
   assert.equal(vOther.live.goals[0].likelyUnclosed, true)
-  const vSame = projectView({config, now, roster, botRuns: sameChatWorking, items: parseItems([itemA]), workers: []})
+  const vSame = projectView({config, roster, botRuns: sameChatWorking, items: parseItems([itemA]), workers: []}, now)
   assert.equal(vSame.live.goals[0].likelyUnclosed, false)
 
   // 2) Non-completed tail (working / failed) or automation-linked item -> NEVER likelyUnclosed
-  const vWorkTail = projectView({config, now, roster, items: parseItems([makeItem(75, 'chat-B', workingTail, now - 20 * 60_000)]), workers: []})
+  const vWorkTail = projectView({config, roster, items: parseItems([makeItem(75, 'chat-B', workingTail, now - 20 * 60_000)]), workers: []}, now)
   assert.equal(vWorkTail.live.goals[0].likelyUnclosed, false)
-  const vFailTail = projectView({config, now, roster, items: parseItems([makeItem(76, 'chat-C', failedTail, now - 20 * 60_000)]), workers: []})
+  const vFailTail = projectView({config, roster, items: parseItems([makeItem(76, 'chat-C', failedTail, now - 20 * 60_000)]), workers: []}, now)
   assert.equal(vFailTail.live.goals[0].likelyUnclosed, false)
-  const vAuto = projectView({config, now, roster, items: parseItems([makeItem(77, 'chat-D', withAuto, now - 20 * 60_000)]), workers: []})
+  const vAuto = projectView({config, roster, items: parseItems([makeItem(77, 'chat-D', withAuto, now - 20 * 60_000)]), workers: []}, now)
   assert.equal(vAuto.live.goals[0].likelyUnclosed, false)
 
   // 3) < 15m grace period -> NOT likelyUnclosed
   const recentItem = makeItem(78, 'chat-E', [{kind: 'dispatch', ref: 'ctx_recent', state: 'completed', settledAt: now - 10 * 60_000}], now - 10 * 60_000)
-  const vRecent = projectView({config, now, roster, items: parseItems([recentItem]), workers: []})
+  const vRecent = projectView({config, roster, items: parseItems([recentItem]), workers: []}, now)
   assert.equal(vRecent.live.goals[0].likelyUnclosed, false)
 
   // 4) 2-sample debounce via unclosedDetector
   const detect = unclosedDetector()
   const c1 = detect(vOther.unclosedCandidates, now, true)
   assert.equal(c1.size, 0)
-  const vDebounced1 = projectView({config, now, roster, confirmedUnclosed: c1, items: parseItems([itemA]), workers: []})
+  const vDebounced1 = projectView({config, roster, confirmedUnclosed: c1, items: parseItems([itemA]), workers: []}, now)
   assert.equal(vDebounced1.live.goals[0].likelyUnclosed, false)
   const c2 = detect(vOther.unclosedCandidates, now + 15_000, true)
   assert.equal(c2.size, 1)
-  const vDebounced2 = projectView({config, now: now + 15_000, roster, confirmedUnclosed: c2, items: parseItems([itemA]), workers: []})
+  const vDebounced2 = projectView({config, roster, confirmedUnclosed: c2, items: parseItems([itemA]), workers: []}, now + 15_000)
   assert.equal(vDebounced2.live.goals[0].likelyUnclosed, true)
   // Reset when candidate disappears
   assert.equal(detect([], now + 30_000, true).size, 0)
   assert.equal(detect(vOther.unclosedCandidates, now + 45_000, true).size, 0)
+})
+
+test('v0.5.13 extractSessionModel reads AGY model from providerHandleChain resumeCursor', () => {
+  assert.equal(extractSessionModel({options: {model: 'gpt-6.3-astra'}}), 'gpt-6.3-astra')
+  assert.equal(extractSessionModel({
+    provider: 'antigravity',
+    providerHandleChain: [{
+      handle: {
+        transport: 'acp', agent: 'antigravity',
+        resumeCursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":["abc"]}'
+      }
+    }]
+  }), 'gemini-4-neon-high')
+  assert.equal(extractSessionModel({provider: 'antigravity', providerHandleChain: []}), '')
 })
