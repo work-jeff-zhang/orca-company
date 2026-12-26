@@ -661,6 +661,14 @@ export function projectView(input, now = Date.now()) {
         workId: runningWork.id, bot: runningWork.bot
       }
     }
+    const hasOpenInProgress = (goalObj?.items || []).some(i => i.rawStatus === 'in_progress')
+    if (works.length === 0 && hasOpenInProgress && (goalObj?.workerCount || 0) > 0) {
+      return {
+        severity: 'warn',
+        text: '0 活跃 Work · 历史 Worker 已退出，疑似已完工漏关单（请核对是否标 Done）',
+        workId: '', bot: goalObj.owner || ''
+      }
+    }
     return {severity: 'muted', text: goalObj?.next || '等待项目侧推进', workId: '', bot: ''}
   }
 

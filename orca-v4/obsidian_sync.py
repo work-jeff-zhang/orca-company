@@ -106,6 +106,7 @@ def _sync_bot_skills(target_dir, bot_name, proj):
 - 先查 `status` 复用已有主单；编号以 `{code}-` 开头。派 DEV 前先静默核对代码基线与知识库，将验收标准与非目标写清进子单；跨项目契约不清先 Lead 直连对齐，仅遇影响体验/架构的不可逆冲突才暂缓派工并附推荐方案上报或提 `needs_you`。
 - 按任务形态动态派发：轻量直答（`inline`）；独立业务讨论用 `orca orchestration send --to bot:<name> --chat new --subject <任务号>`；改代码/QA 拉起隔离 Worker。
 - 调用 Orca CLI 必须直接写字面量 `orca`（禁止变量展开）；读单用 `ticket brief <单号>`，评论 ≤ 500 字，长证据归档至 `{vault}/05-材料与证据/`。
+- **收口纪律**：所有 Worker 退出后必须落态——交付完成（建 PR 不合并类单子在 `doneMeans` 写清“创建 PR 即完成，不含合并”）立即 `orca bot item done` 或 `ticket.py close`，禁止只发 `comment` 悬空 `in_progress`；等外部事件显式切 `waiting --note`。
 - 仅预算支出与跨项目扩范围（新增 `scope_projects` 外项目）须主人确认；DEV 走 0-Token 预检 + 单评，双评仅限 `critical` 最终验收。""",
     )
     _write_skill(

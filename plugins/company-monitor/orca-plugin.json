@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "company-monitor",
   "name": "Company Monitor",
-  "version": "0.5.6",
+  "version": "0.5.7",
   "description": "personal-ai-company 公司运行驾驶舱与 MCP 运营工具集：实时运行关系图与批量转交操控、官方会话 Token 与 Codex/AGY 双池实时额度、动态工作树维护与 company-ops MCP。",
   "engines": {
     "orca": ">=1.4.291"
