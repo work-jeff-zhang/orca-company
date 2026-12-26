@@ -195,8 +195,11 @@ function renderQuotaBar() {
     defaultTarget = 'default'
   }
   const swBtn = el('button', swCls, swText)
+  swBtn.dataset.strategyTrigger = '1'
+  swBtn.setAttribute('aria-expanded', String(drawerKey === 'global-switch'))
   swBtn.title = '支持按岗位恢复各自默认配置（不同 Bot 可混用不同引擎），或应急全员切换至指定引擎'
-  swBtn.onclick = () => {
+  swBtn.onclick = e => {
+    e.stopPropagation()
     drawerKey = drawerKey === 'global-switch' ? '' : 'global-switch'
     render()
   }
@@ -204,16 +207,31 @@ function renderQuotaBar() {
   append(bar, left, right)
 
   if (drawerKey === 'global-switch') {
-    const drawer = el('div', 'action-drawer')
-    drawer.style.width = '100%'
+    const STRATEGY_HINTS = {
+      default: '按 company.json 各岗位配置恢复默认主聊天引擎（当前主聊天全员 Codex，重任务自动升档、创意/容灾按需用 AGY）。',
+      antigravity: '无视岗位差异，一键将全部 18 位 Bot 主聊天切换至所选 AGY (Gemini) 模型，适合 Codex 额度耗尽时应急避险。',
+      codex: '无视岗位差异，一键将全部 18 位 Bot 主聊天锁定为同一 Codex (GPT) 模型。'
+    }
+    const pop = el('div', 'strategy-popover')
+    pop.setAttribute('role', 'dialog')
+    pop.setAttribute('aria-label', '引擎策略')
+    pop.onclick = e => e.stopPropagation()
+
+    const head = el('div', 'strategy-head')
+    append(head,
+      el('span', '', '全员 Bot 引擎策略'),
+      el('span', 'pill token', `当前：${fleetText}`)
+    )
     const selAgent = el('select')
     selAgent.add(new Option('按岗位恢复各自默认配置（推荐）', 'default'))
     selAgent.add(new Option('应急全员切换至 AGY (Gemini)', 'antigravity'))
     selAgent.add(new Option('全员切换至 Codex (GPT)', 'codex'))
     selAgent.value = defaultTarget
     const selModel = el('select')
+    const hintBox = el('div', 'strategy-hint', '')
     const fillModels = () => {
       selModel.replaceChildren()
+      hintBox.textContent = STRATEGY_HINTS[selAgent.value] || ''
       if (selAgent.value === 'default') {
         selModel.add(new Option('遵循 company.json 各岗位独立配置', ''))
         selModel.disabled = true
@@ -230,14 +248,29 @@ function renderQuotaBar() {
     }, go)
     const cancel = el('button', 'btn', '取消')
     cancel.onclick = () => { drawerKey = ''; render() }
-    append(drawer,
-      el('div', '', '调整全员 Bot 默认引擎策略（不同岗位可按配置使用不同引擎）：'),
-      append(el('div', 'drawer-row'), selAgent, selModel),
+    append(pop,
+      head,
+      selAgent,
+      selModel,
+      hintBox,
       append(el('div', 'drawer-row'), go, cancel)
     )
-    bar.append(drawer)
+    bar.append(pop)
   }
 }
+
+document.addEventListener('click', e => {
+  if (drawerKey === 'global-switch' && !e.target.closest?.('.strategy-popover') && !e.target.closest?.('[data-strategy-trigger]')) {
+    drawerKey = ''
+    render()
+  }
+})
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && drawerKey === 'global-switch') {
+    drawerKey = ''
+    render()
+  }
+})
 
 function renderHeaderHealth() {
   const m = view
