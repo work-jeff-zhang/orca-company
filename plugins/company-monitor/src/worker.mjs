@@ -1,6 +1,6 @@
 import {collector} from './collect.mjs'
 import {openCompanyPanel} from './cli.mjs'
-import {stopWorker, handoffWorker, switchBotAgent, switchAllBots, stopBotWorks, pauseTask, stopTask, resumeTask, handoffBatch, pruneWorktrees, openChat} from './actions.mjs'
+import {stopWorker, handoffWorker, switchBotAgent, switchAllBots, stopBotWorks, pauseTask, stopTask, resumeTask, notifyCloseTask, handoffBatch, pruneWorktrees, openChat} from './actions.mjs'
 import {DEFAULT_FAILOVER_CONFIG, normalizeFailoverConfig, evaluateAutoFailover} from './failover.mjs'
 
 let stop
@@ -182,6 +182,7 @@ export default function activate(orca) {
   orca.panels.handle('action:pauseTask', p => runAction(pauseTask, p))
   orca.panels.handle('action:stopTask', p => runAction(stopTask, p))
   orca.panels.handle('action:resumeTask', p => runAction(resumeTask, p))
+  orca.panels.handle('action:notifyCloseTask', p => runAction(notifyCloseTask, p))
   orca.panels.handle('action:handoffBatch', p => runAction(handoffBatch, p))
   orca.panels.handle('action:pruneWorktrees', p => runAction(pruneWorktrees, p))
   orca.panels.handle('action:openChat', p => runAction(openChat, p))

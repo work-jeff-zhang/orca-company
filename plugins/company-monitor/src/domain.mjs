@@ -661,12 +661,14 @@ export function projectView(input, now = Date.now()) {
         workId: runningWork.id, bot: runningWork.bot
       }
     }
-    const hasOpenInProgress = (goalObj?.items || []).some(i => i.rawStatus === 'in_progress')
-    if (works.length === 0 && hasOpenInProgress && (goalObj?.workerCount || 0) > 0) {
+    const openInProgress = (goalObj?.items || []).find(i => i.rawStatus === 'in_progress')
+    if (works.length === 0 && openInProgress && (goalObj?.workerCount || 0) > 0) {
       return {
         severity: 'warn',
+        likelyUnclosed: true,
+        item: openInProgress.n || goalObj?.root || 0,
         text: '0 活跃 Work · 历史 Worker 已退出，疑似已完工漏关单（请核对是否标 Done）',
-        workId: '', bot: goalObj.owner || ''
+        workId: '', bot: openInProgress.role || goalObj.owner || ''
       }
     }
     return {severity: 'muted', text: goalObj?.next || '等待项目侧推进', workId: '', bot: ''}
@@ -725,6 +727,8 @@ export function projectView(input, now = Date.now()) {
       bots: taskBots,
       activeBotsCount,
       itemNumbers,
+      likelyUnclosed: Boolean(blocker?.likelyUnclosed),
+      closeTarget: blocker?.likelyUnclosed ? {bot: blocker.bot || g.owner || '', item: blocker.item || g.root || 0} : null,
       paused: Boolean(pauseEntry),
       pauseState: pauseEntry?.state || '',
       pauseReason: pauseEntry?.reason || '',

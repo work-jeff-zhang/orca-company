@@ -260,6 +260,25 @@ export function pickBestChat(chats = [], preferredChatId = '') {
   )[0] || null
 }
 
+export async function notifyCloseTask({bot = '', item = 0, taskKey = '', title = '', chatId = ''} = {}) {
+  requireData(typeof bot === 'string' && BOT_RE.test(bot))
+  requireData(Number.isSafeInteger(item) && item > 0)
+  if (chatId) requireData(typeof chatId === 'string' && CHAT_ID_RE.test(chatId))
+  const listRes = await runOrca(['bot', 'chats', '--bot', bot], 20000)
+  const chats = Array.isArray(listRes?.chats) ? listRes.chats : Array.isArray(listRes) ? listRes : []
+  const picked = pickBestChat(chats, chatId)
+  if (!picked?.id) throw new Error(`未找到 ${bot} 的可用对话会话`)
+  const sessionId = String(picked.id).replace(/^(?:chat:)?(?:orca_session_id:)?/, '')
+  const label = title ? `#${item} ${String(title).slice(0, 80)}` : `#${item}${taskKey ? ' ' + taskKey : ''}`
+  const msg = `【公司运行面板 · 关单核对】${label} 当前处于 in_progress 但名下已无活跃 Worker。请核对原单 doneMeans：如交付已达成，请立即执行 orca bot item done ${item}（或 ticket.py close）写入简洁结单摘要完成关单，使其进入「已完成目标」；若仍在等待外部事件，请显式执行 orca bot item set ${item} --status waiting --note "<等待项>"。`
+  const res = await runOrca(['agent', 'send', 'orca_session_id:' + sessionId, msg], 25000)
+  return {
+    ok: true, action: 'notifyCloseTask', bot, item, chatId: sessionId,
+    detail: `已通知 ${bot} 核对并关闭 #${item}（关单后将自动进入「已完成目标」）`,
+    result: res
+  }
+}
+
 export async function openChat({bot = '', chatId = '', worktree = '', preferWorktree = false} = {}) {
   const canWorktree = typeof worktree === 'string' && worktree.includes('::')
   const canBot = Boolean(bot && bot !== '未归属')

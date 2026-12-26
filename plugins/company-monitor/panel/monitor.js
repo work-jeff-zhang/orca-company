@@ -471,6 +471,16 @@ function renderLive() {
         bots: g.bots || [],
         dispatches: g.workIds || []
       }
+      if (!g.paused && g.likelyUnclosed && g.closeTarget?.bot && g.closeTarget?.item > 0) {
+        const closeBtn = el('button', 'btn primary', `通知 ${g.closeTarget.bot} 关单 #${g.closeTarget.item}`)
+        closeBtn.onclick = () => void execAction('action:notifyCloseTask', {
+          bot: g.closeTarget.bot,
+          item: g.closeTarget.item,
+          taskKey: g.key,
+          title: g.title
+        }, closeBtn)
+        ctrl.append(closeBtn)
+      }
       if (g.paused) {
         const resumeCount = (g.resumeWorks || []).length
         const resumeBtn = el('button', 'btn primary', resumeCount ? `恢复并续跑 (${resumeCount} Work)` : '恢复并续跑')
