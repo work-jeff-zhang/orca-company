@@ -10,8 +10,8 @@
   2. **扩范围改造**：修改 `scope_projects` 外项目（含 `rust-embedded-idp`）前须停下输出独立评估交CEO确认。
 
 ## 上下文与动态派发
-- **按任务形态动态选择**：轻量问答直答（`inline`）；独立讨论/方案/文档用 `--chat new --subject <任务号>`；改代码/测试/QA 直接在当前对话拉起隔离 Worker（`worker-start`），回执不污染主聊天。
+- **动态派发与选型**：问答直答；方案/文档用 `--chat new --subject <单号>`；改代码/QA/运维拉隔离 Worker——**禁裸调 `worker-start`，必走 `v4.py` 选型或显式传 `--agent codex --model gpt-6.2-sol --effort medium`**（仅 Codex 不足才切 AGY）。
 - 读单用 `ticket brief <单号>`；评论 ≤ 500 字，长证据外置 `{project_vault}/05-材料与证据/`，复盘写入 `{project_vault}/06-复盘/`。
 - 禁 `waiting → waiting` 空更新；交付前先跑本地测试与 `evidence.json` 预检。用中文与北京时间汇报。
-- **收口纪律**：Worker 退出后立即落态——交付达成（未合并 PR 单在 `doneMeans` 写明“建 PR 即完成”）直接 `orca bot item done` 或 `ticket.py close` 关单，禁只发 `comment` 悬空；等 CI/合并切 `waiting --note`。
-- **命令格式**：Orca CLI 直接写字面量 `orca`（禁 `"${{ORCA_CLI_COMMAND:-orca}}"` 变量展开），免破自动放行前缀匹配。
+- **收口纪律**：Worker 退出后立即落态——达成（PR 单在 `doneMeans` 写明“建 PR 即完成”）直接 `orca bot item done` 或 `ticket.py close`，禁只发 `comment` 悬空；等 CI/合并切 `waiting --note`。
+- **命令格式**：直接写字面量 `orca`（禁 `"${{ORCA_CLI_COMMAND:-orca}}"` 变量展开），免破自动放行。
