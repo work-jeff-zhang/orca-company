@@ -661,13 +661,35 @@ export function projectView(input, now = Date.now()) {
         workId: runningWork.id, bot: runningWork.bot
       }
     }
-    const openInProgress = (goalObj?.items || []).find(i => i.rawStatus === 'in_progress')
-    if (works.length === 0 && openInProgress && (goalObj?.workerCount || 0) > 0) {
+    const goalBotNames = new Set((goalObj?.items || []).map(i => i.role).filter(Boolean))
+    if (goalObj?.owner) goalBotNames.add(goalObj.owner)
+    const workingBot = [...goalBotNames].map(n => botMap.get(n)).find(b => b && b.workingChats > 0)
+    if (workingBot) {
       return {
-        severity: 'warn',
-        likelyUnclosed: true,
-        item: openInProgress.n || goalObj?.root || 0,
-        text: '0 活跃 Work · 历史 Worker 已退出，疑似已完工漏关单（请核对是否标 Done）',
+        severity: 'good',
+        text: `${workingBot.name} 正在处理 / 交接中`,
+        workId: '', bot: workingBot.name
+      }
+    }
+    const UNCLOSED_GRACE_MS = 5 * 60_000
+    const openInProgress = (goalObj?.items || []).find(i =>
+      i.rawStatus === 'in_progress' && Array.isArray(i.dispatches) && i.dispatches.length > 0
+    )
+    if (works.length === 0 && openInProgress) {
+      const lastDispatch = openInProgress.dispatches.at(-1)
+      const lastAt = Math.max(openInProgress.at || 0, lastDispatch?.end || 0, lastDispatch?.start || 0)
+      if (lastAt > 0 && now - lastAt >= UNCLOSED_GRACE_MS) {
+        return {
+          severity: 'warn',
+          likelyUnclosed: true,
+          item: openInProgress.n || goalObj?.root || 0,
+          text: '0 活跃 Work · 历史 Worker 已退出超 5 分钟，疑似已完工漏关单（请核对是否标 Done）',
+          workId: '', bot: openInProgress.role || goalObj.owner || ''
+        }
+      }
+      return {
+        severity: 'muted',
+        text: `${openInProgress.role || goalObj.owner || '项目侧'} Worker 刚结束，等待验收交接`,
         workId: '', bot: openInProgress.role || goalObj.owner || ''
       }
     }

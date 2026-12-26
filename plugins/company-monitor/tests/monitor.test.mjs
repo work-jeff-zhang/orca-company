@@ -757,3 +757,26 @@ test('v0.5.5 suppresses false waitingPerm alarm when projection.attention.requir
   assert.equal(m2.live.works[0].waitingPerm, true)
   assert.equal(m2.live.works[0].status, '待你点允许')
 })
+
+test('v0.5.11 likelyUnclosed ignores active bots, recent handoffs (<5m), and items without own settled worker', () => {
+  const now = Date.parse('2026-12-26T11:40:00+08:00')
+  const makeItem = (settledAt, updatedAt) => ({
+    ...raw(77, 'SUT-Lead', '[GOAL-2026Q4-002] QA 验证', 'in_progress', [
+      {kind: 'dispatch', ref: 'ctx_qa', state: 'completed', settledAt}
+    ]),
+    updatedAt
+  })
+  const workingRuns = {
+    list: [{id: ids['SUT-Lead'], chats: [{id: 'orca_session_id:c-sut', state: 'working', at: now, failed: false}], uncertain: false, failedReason: ''}],
+    partial: false
+  }
+  // 1) Bot still working -> NOT likelyUnclosed
+  const v1 = projectView({config, now, roster, botRuns: workingRuns, items: parseItems([makeItem(now - 600_000, now - 600_000)]), workers: []})
+  assert.equal(v1.live.goals[0].likelyUnclosed, false)
+  // 2) Worker exited 30s ago (< 5m grace period) -> NOT likelyUnclosed
+  const v2 = projectView({config, now, roster, items: parseItems([makeItem(now - 30_000, now - 30_000)]), workers: []})
+  assert.equal(v2.live.goals[0].likelyUnclosed, false)
+  // 3) Bot idle AND worker exited > 5m ago -> likelyUnclosed true
+  const v3 = projectView({config, now, roster, items: parseItems([makeItem(now - 6 * 60_000, now - 6 * 60_000)]), workers: []})
+  assert.equal(v3.live.goals[0].likelyUnclosed, true)
+})
