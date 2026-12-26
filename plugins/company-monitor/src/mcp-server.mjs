@@ -39,7 +39,7 @@ export const TOOLS = [
   },
   {
     name: 'company_goal_create',
-    description: '创建新的总部战略目标（GOAL-*）并指定牵头项目，具体实现自动下沉项目侧（不在总部建实现子单）。',
+    description: '创建新的总部战略目标（GOAL-*）并指定牵头项目。调用前请先用 company_goal_list 检查：若同项目组已存在活跃战略，应优先用 company_goal_milestone + company_goal_attach 演化新阶段，避免重复建战略（确属独立新战役才传 force_new=true）。',
     inputSchema: {
       type: 'object',
       required: ['key', 'title', 'objective', 'projects', 'lead_project'],
@@ -50,7 +50,8 @@ export const TOOLS = [
         projects: {type: 'array', items: {type: 'string'}, description: '参与项目代码列表，如 ["SUT","CHUANGZE"]'},
         lead_project: {type: 'string', description: '牵头落地项目代码，必须在 projects 内'},
         milestones: {type: 'array', items: {type: 'string'}, description: '高层战略里程碑列表'},
-        create_item: {type: 'boolean', description: '是否同时在 Commander 下创建唯一总部战略母单'}
+        create_item: {type: 'boolean', description: '是否同时在 Commander 下创建唯一总部战略母单'},
+        force_new: {type: 'boolean', description: '确属独立新战役时跳过同项目组活跃战略防重校验'}
       },
       additionalProperties: false
     }
@@ -178,6 +179,7 @@ export async function callTool(name, args = {}) {
       ]
       for (const m of Array.isArray(args.milestones) ? args.milestones : []) cmd.push('--milestone', String(m))
       if (args.create_item) cmd.push('--create-item')
+      if (args.force_new) cmd.push('--force-new')
       return await runV4(cmd)
     }
     case 'company_goal_attach': {

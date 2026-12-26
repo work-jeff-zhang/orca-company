@@ -112,7 +112,7 @@ def find_goal(data, key):
     return g
 
 
-def create(key, title, objective, projects, lead_project, milestones=None, create_item=False, hq_item=None):
+def create(key, title, objective, projects, lead_project, milestones=None, create_item=False, hq_item=None, force_new=False):
     check(bool(KEY_RE.fullmatch(key)) and len(key) <= 48, '战略编号须形如 GOAL-2026Q4-001')
     check(title.strip() and objective.strip(), '标题与目标说明不能为空')
     check(projects and all(p in a.PROJECTS for p in projects), '参与项目代码无效')
@@ -121,6 +121,12 @@ def create(key, title, objective, projects, lead_project, milestones=None, creat
     with a.lock(a.runtime() / 'goals.lock'):
         data = load()
         check(not any(g['key'] == key for g in data['goals']), f'战略目标已存在 {key}')
+        if not force_new:
+            dup = next((g for g in data['goals']
+                        if g.get('status') == 'active' and set(projects) <= set(g.get('projects') or [])), None)
+            check(dup is None,
+                  f'已存在同项目组活跃战略 {dup["key"] if dup else ""}（{dup["title"] if dup else ""}），'
+                  '请优先使用 goal milestone 追加新阶段里程碑 + goal attach 挂接项目单；确属独立新战役请加 --force-new')
         ms = [dict(name=m.strip(), status='pending', note='', updated_at=a.stamp())
               for m in (milestones or []) if m.strip()]
         item_num = hq_item
@@ -260,6 +266,7 @@ def register(modes):
     c.add_argument('--milestone', action='append', default=[])
     c.add_argument('--hq-item', type=int)
     c.add_argument('--create-item', action='store_true', help='同时在 Commander 下创建唯一战略母单')
+    c.add_argument('--force-new', action='store_true', help='确属独立新战役时跳过同项目组活跃战略防重校验')
 
     at = sub.add_parser('attach', help='将项目侧具体执行单关联到总部战略目标')
     at.add_argument('key')
@@ -301,7 +308,7 @@ def command(args):
         return
     if op == 'create':
         res = create(args.key, args.title, args.objective, args.projects, args.lead_project,
-                     args.milestone, create_item=args.create_item, hq_item=args.hq_item)
+                     args.milestone, create_item=args.create_item, hq_item=args.hq_item, force_new=args.force_new)
         print(a.dump(res))
         return
     if op == 'attach':

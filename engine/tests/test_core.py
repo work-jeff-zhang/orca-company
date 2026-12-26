@@ -97,6 +97,30 @@ class CoreTests(unittest.TestCase):
         ev_bad = dict(ev_single, dual=True)
         self.assertFalse(automation.checked(ev_bad))
 
+    def test_strategy_active_goal_dedup(self):
+        import api as a
+        import strategy
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            old_rt, old_save, old_load = a.runtime, strategy.save, strategy.load
+            state = {'schema': '5.3', 'goals': []}
+            a.runtime = lambda: tmp_path
+            strategy.load = lambda: json.loads(json.dumps(state))
+            def _save(d):
+                state.clear()
+                state.update(d)
+            strategy.save = _save
+            proj_codes = list(a.PROJECTS)[:2]
+            try:
+                g1 = strategy.create('GOAL-2026Q4-901', '战役一', '目标一', proj_codes, proj_codes[0])
+                self.assertEqual(g1['key'], 'GOAL-2026Q4-901')
+                with self.assertRaises(ValueError):
+                    strategy.create('GOAL-2026Q4-902', '重复战役', '目标二', proj_codes, proj_codes[0])
+                g2 = strategy.create('GOAL-2026Q4-902', '独立新战役', '目标二', proj_codes, proj_codes[0], force_new=True)
+                self.assertEqual(g2['key'], 'GOAL-2026Q4-902')
+            finally:
+                a.runtime, strategy.save, strategy.load = old_rt, old_save, old_load
+
     def test_init_workspace(self):
         with tempfile.TemporaryDirectory() as tmp:
             res = cli.run_init(tmp)
