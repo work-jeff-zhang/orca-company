@@ -4,7 +4,7 @@ import {bind51,approvalRefs} from '../src/company.mjs'
 import {argsFor,botRunsOf,itemsOf,plansOf,rosterOf,workersOf,quotaFromAccounts} from '../src/cli.mjs'
 import {handleRpc,TOOLS} from '../src/mcp-server.mjs'
 import {evaluateAutoFailover,DEFAULT_FAILOVER_CONFIG} from '../src/failover.mjs'
-import {projectView,stallDetector} from '../src/domain.mjs'
+import {projectView,stallDetector,unclosedDetector} from '../src/domain.mjs'
 import {pickBestChat} from '../src/actions.mjs'
 import {collector} from '../src/collect.mjs'
 import {messagesOf,messageView} from '../src/messages.mjs'
@@ -758,25 +758,60 @@ test('v0.5.5 suppresses false waitingPerm alarm when projection.attention.requir
   assert.equal(m2.live.works[0].status, '待你点允许')
 })
 
-test('v0.5.11 likelyUnclosed ignores active bots, recent handoffs (<5m), and items without own settled worker', () => {
-  const now = Date.parse('2026-12-26T11:40:00+08:00')
-  const makeItem = (settledAt, updatedAt) => ({
-    ...raw(77, 'SUT-Lead', '[GOAL-2026Q4-002] QA 验证', 'in_progress', [
-      {kind: 'dispatch', ref: 'ctx_qa', state: 'completed', settledAt}
-    ]),
+test('v0.5.12 likelyUnclosed enforces chatId isolation, strict terminal state, 15m grace, and 2-sample debounce', () => {
+  const now = Date.parse('2026-12-26T12:00:00+08:00')
+  const makeItem = (n, chatId, links, updatedAt) => ({
+    ...raw(n, 'SUT-Lead', `[GOAL-2026Q4-00${n}] 任务 ${n}`, 'in_progress', links),
+    chat: {id: chatId, kind: 'chat'},
     updatedAt
   })
-  const workingRuns = {
-    list: [{id: ids['SUT-Lead'], chats: [{id: 'orca_session_id:c-sut', state: 'working', at: now, failed: false}], uncertain: false, failedReason: ''}],
+  const completedOld = [{kind: 'dispatch', ref: 'ctx_done', state: 'completed', settledAt: now - 20 * 60_000}]
+  const workingTail = [
+    {kind: 'dispatch', ref: 'ctx_prev', state: 'completed', settledAt: now - 20 * 60_000},
+    {kind: 'dispatch', ref: 'ctx_live', state: 'working', settledAt: null}
+  ]
+  const failedTail = [{kind: 'dispatch', ref: 'ctx_fail', state: 'failed', settledAt: now - 20 * 60_000}]
+  const withAuto = [...completedOld, {kind: 'automation', ref: 'auto-1'}]
+
+  // 1) Chat-level isolation: same bot working in chat-B does NOT clear likelyUnclosed for chat-A; working in chat-A DOES
+  const otherChatWorking = {
+    list: [{id: ids['SUT-Lead'], chats: [{id: 'orca_session_id:chat-B', state: 'working', at: now, failed: false}], uncertain: false, failedReason: ''}],
     partial: false
   }
-  // 1) Bot still working -> NOT likelyUnclosed
-  const v1 = projectView({config, now, roster, botRuns: workingRuns, items: parseItems([makeItem(now - 600_000, now - 600_000)]), workers: []})
-  assert.equal(v1.live.goals[0].likelyUnclosed, false)
-  // 2) Worker exited 30s ago (< 5m grace period) -> NOT likelyUnclosed
-  const v2 = projectView({config, now, roster, items: parseItems([makeItem(now - 30_000, now - 30_000)]), workers: []})
-  assert.equal(v2.live.goals[0].likelyUnclosed, false)
-  // 3) Bot idle AND worker exited > 5m ago -> likelyUnclosed true
-  const v3 = projectView({config, now, roster, items: parseItems([makeItem(now - 6 * 60_000, now - 6 * 60_000)]), workers: []})
-  assert.equal(v3.live.goals[0].likelyUnclosed, true)
+  const sameChatWorking = {
+    list: [{id: ids['SUT-Lead'], chats: [{id: 'orca_session_id:chat-A', state: 'working', at: now, failed: false}], uncertain: false, failedReason: ''}],
+    partial: false
+  }
+  const itemA = makeItem(71, 'chat-A', completedOld, now - 20 * 60_000)
+  const vOther = projectView({config, now, roster, botRuns: otherChatWorking, items: parseItems([itemA]), workers: []})
+  assert.equal(vOther.live.goals[0].likelyUnclosed, true)
+  const vSame = projectView({config, now, roster, botRuns: sameChatWorking, items: parseItems([itemA]), workers: []})
+  assert.equal(vSame.live.goals[0].likelyUnclosed, false)
+
+  // 2) Non-completed tail (working / failed) or automation-linked item -> NEVER likelyUnclosed
+  const vWorkTail = projectView({config, now, roster, items: parseItems([makeItem(75, 'chat-B', workingTail, now - 20 * 60_000)]), workers: []})
+  assert.equal(vWorkTail.live.goals[0].likelyUnclosed, false)
+  const vFailTail = projectView({config, now, roster, items: parseItems([makeItem(76, 'chat-C', failedTail, now - 20 * 60_000)]), workers: []})
+  assert.equal(vFailTail.live.goals[0].likelyUnclosed, false)
+  const vAuto = projectView({config, now, roster, items: parseItems([makeItem(77, 'chat-D', withAuto, now - 20 * 60_000)]), workers: []})
+  assert.equal(vAuto.live.goals[0].likelyUnclosed, false)
+
+  // 3) < 15m grace period -> NOT likelyUnclosed
+  const recentItem = makeItem(78, 'chat-E', [{kind: 'dispatch', ref: 'ctx_recent', state: 'completed', settledAt: now - 10 * 60_000}], now - 10 * 60_000)
+  const vRecent = projectView({config, now, roster, items: parseItems([recentItem]), workers: []})
+  assert.equal(vRecent.live.goals[0].likelyUnclosed, false)
+
+  // 4) 2-sample debounce via unclosedDetector
+  const detect = unclosedDetector()
+  const c1 = detect(vOther.unclosedCandidates, now, true)
+  assert.equal(c1.size, 0)
+  const vDebounced1 = projectView({config, now, roster, confirmedUnclosed: c1, items: parseItems([itemA]), workers: []})
+  assert.equal(vDebounced1.live.goals[0].likelyUnclosed, false)
+  const c2 = detect(vOther.unclosedCandidates, now + 15_000, true)
+  assert.equal(c2.size, 1)
+  const vDebounced2 = projectView({config, now: now + 15_000, roster, confirmedUnclosed: c2, items: parseItems([itemA]), workers: []})
+  assert.equal(vDebounced2.live.goals[0].likelyUnclosed, true)
+  // Reset when candidate disappears
+  assert.equal(detect([], now + 30_000, true).size, 0)
+  assert.equal(detect(vOther.unclosedCandidates, now + 45_000, true).size, 0)
 })

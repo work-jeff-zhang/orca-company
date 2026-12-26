@@ -231,10 +231,11 @@ export function itemsOf(data, role) {
     requireData(row.owner?.botId === role.id && ref(row.uid) && Number.isSafeInteger(n) && n > 0 && Number.isSafeInteger(row.version))
     const status = ref(row.status).replaceAll('-', '_')
     const links = (row.links || []).filter(l => l.kind === 'dispatch' && ref(l.ref)).map(l => dispatch(l, true))
+    const hasAutomation = (row.links || []).some(l => l.kind === 'automation')
     const rawChatId = typeof row.chat?.id === 'string' ? row.chat.id : ''
     const chatId = rawChatId && !rawChatId.startsWith('run:') ? ref(rawChatId) : ''
     return {
-      n, uid: row.uid, version: row.version, closedAt: time(row.closedAt), title: label(row.title, 110), status, links, chatId,
+      n, uid: row.uid, version: row.version, closedAt: time(row.closedAt), title: label(row.title, 110), status, links, hasAutomation, chatId,
       project: role.project, role: role.name, owner: role.id, madeBy: ref(row.madeBy?.botId),
       needsOwner: status === 'needs_you' || (row.assignee?.kind === 'owner' && ['planned', 'in_progress', 'working', 'waiting'].includes(status)),
       updated: time(row.lastActivityAt || row.updatedAt || row.createdAt)

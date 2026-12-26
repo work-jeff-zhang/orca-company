@@ -109,6 +109,23 @@ export function stallDetector() {
   }
 }
 
+export function unclosedDetector() {
+  let previous = new Set(), last = 0
+  return (candidates, now, healthy) => {
+    const next = new Set(), confirmed = new Set()
+    const reset = !last || now < last || now - last > 300000
+    if (healthy) {
+      for (const key of candidates || []) {
+        next.add(key)
+        if (!reset && previous.has(key)) confirmed.add(key)
+      }
+    }
+    previous = next
+    last = healthy ? now : 0
+    return confirmed
+  }
+}
+
 function inferAgent(agent, model) {
   if (agent) return agent
   if (model && (model.startsWith('gemini-') || model.startsWith('claude-'))) return 'antigravity'
@@ -132,7 +149,7 @@ function classifyGoal(g) {
 export function projectView(input, now = Date.now()) {
   const {
     config, snapshot, roster = [], host, items = [], workers = [], plans = [], bindings = [],
-    stalled = new Set(), telemetry = null, modelState = null, liveQuota = null, sessions = [],
+    stalled = new Set(), confirmedUnclosed = null, telemetry = null, modelState = null, liveQuota = null, sessions = [],
     receipts = null, strategicGoals = [], pausedTasks = {tasks: {}}
   } = input
   const telBots = telemetry?.bots || new Map()
@@ -170,6 +187,7 @@ export function projectView(input, now = Date.now()) {
     if (!stage && key.startsWith('CROSS-')) roots.set(key, (roots.get(key) || 0) + 1)
   }
   const knownTerminals = new Set(workers.map(d => d.terminal).filter(Boolean))
+  const workingChatBot = new Map()
   const triggers = [], decisions = [], events = [], goals = new Map(), byDispatch = new Map()
   for (const bot of roster) {
     const member = members.get(bot.id)
@@ -182,6 +200,13 @@ export function projectView(input, now = Date.now()) {
     const homeRun = runs?.list.find(h => h.id === bot.id)
     member.bot = ownTurns(homeRun, knownTerminals, runs?.partial)
     member.activeChatId = activeChatIdOf(homeRun, knownTerminals)
+    for (const c of homeRun?.chats || []) {
+      if (c?.state === 'working' && typeof c.id === 'string' && c.id) {
+        const bare = c.id.replace(/^orca_session_id:/, '')
+        workingChatBot.set(c.id, member.name)
+        if (bare) workingChatBot.set(bare, member.name)
+      }
+    }
   }
   for (const row of items) {
     const team = teams.find(t => t.code === row.project)
@@ -212,6 +237,7 @@ export function projectView(input, now = Date.now()) {
       n: row.n, role: row.role, project: row.project, stage, title: target(row.title),
       status: row.stale ? '上次 · ' + (states[row.status] || '未知') : states[row.status] || '待核对',
       rawStatus: row.status, at: row.updated, closedAt: row.closedAt || 0, chatId: row.chatId || '',
+      hasAutomation: !!row.hasAutomation,
       stale: !!row.stale, dispatches: [], needs: !row.stale && row.needsOwner
     }
     goal.items.push(item)
@@ -622,6 +648,7 @@ export function projectView(input, now = Date.now()) {
   }
   const botMap = new Map(activeBots.map(b => [b.name, b]))
   const codexExhausted = mergedQuota?.codex?.remaining != null && mergedQuota.codex.remaining <= 5
+  const unclosedCandidates = new Set()
 
   function summarizeBlocker(works, goalObj) {
     const permWork = works.find(w => w.waitingPerm || w.status === '待你点允许')
@@ -661,35 +688,45 @@ export function projectView(input, now = Date.now()) {
         workId: runningWork.id, bot: runningWork.bot
       }
     }
-    const goalBotNames = new Set((goalObj?.items || []).map(i => i.role).filter(Boolean))
-    if (goalObj?.owner) goalBotNames.add(goalObj.owner)
-    const workingBot = [...goalBotNames].map(n => botMap.get(n)).find(b => b && b.workingChats > 0)
-    if (workingBot) {
+    // Session-level (chatId) isolation: only mark active when THIS task's own chat is working
+    const workingItem = (goalObj?.items || []).find(i => !closed(i.rawStatus) && i.chatId && workingChatBot.has(i.chatId))
+    if (workingItem) {
+      const botName = workingChatBot.get(workingItem.chatId) || workingItem.role || goalObj.owner || ''
       return {
         severity: 'good',
-        text: `${workingBot.name} 正在处理 / 交接中`,
-        workId: '', bot: workingBot.name
+        text: `${botName} 正在处理 / 交接中`,
+        workId: '', bot: botName
       }
     }
-    const UNCLOSED_GRACE_MS = 5 * 60_000
-    const openInProgress = (goalObj?.items || []).find(i =>
-      i.rawStatus === 'in_progress' && Array.isArray(i.dispatches) && i.dispatches.length > 0
-    )
+    const UNCLOSED_GRACE_MS = 15 * 60_000
+    const LIVE_OR_UNCERTAIN = new Set(['working', 'dispatched', 'queued', 'pending', 'running', 'starting'])
+    const LIVE_STATUS_LABELS = new Set(['执行中', '已派发', '等待输入', '待核对'])
+    const openInProgress = (goalObj?.items || []).find(i => {
+      if (i.rawStatus !== 'in_progress' || i.hasAutomation) return false
+      if (!Array.isArray(i.dispatches) || i.dispatches.length === 0) return false
+      if (i.dispatches.some(d => LIVE_OR_UNCERTAIN.has(d.rawState) || LIVE_STATUS_LABELS.has(d.status))) return false
+      const last = i.dispatches.at(-1)
+      return last && (last.rawState === 'completed' || last.rawState === 'succeeded')
+    })
     if (works.length === 0 && openInProgress) {
       const lastDispatch = openInProgress.dispatches.at(-1)
       const lastAt = Math.max(openInProgress.at || 0, lastDispatch?.end || 0, lastDispatch?.start || 0)
       if (lastAt > 0 && now - lastAt >= UNCLOSED_GRACE_MS) {
-        return {
-          severity: 'warn',
-          likelyUnclosed: true,
-          item: openInProgress.n || goalObj?.root || 0,
-          text: '0 活跃 Work · 历史 Worker 已退出超 5 分钟，疑似已完工漏关单（请核对是否标 Done）',
-          workId: '', bot: openInProgress.role || goalObj.owner || ''
+        const candKey = `${goalObj.key}:${openInProgress.n || goalObj.root || 0}`
+        unclosedCandidates.add(candKey)
+        if (!confirmedUnclosed || confirmedUnclosed.has(candKey)) {
+          return {
+            severity: 'warn',
+            likelyUnclosed: true,
+            item: openInProgress.n || goalObj?.root || 0,
+            text: '0 活跃 Work · 末位 Worker 已完成超 15 分钟且会话休眠，请核对是否关单',
+            workId: '', bot: openInProgress.role || goalObj.owner || ''
+          }
         }
       }
       return {
         severity: 'muted',
-        text: `${openInProgress.role || goalObj.owner || '项目侧'} Worker 刚结束，等待验收交接`,
+        text: goalObj?.next && goalObj.next !== '后续以原单为准' ? goalObj.next : '等待项目侧验收 / 推进',
         workId: '', bot: openInProgress.role || goalObj.owner || ''
       }
     }
@@ -836,7 +873,8 @@ export function projectView(input, now = Date.now()) {
     botsRunning, botsWaiting, botCoverage,
     goals: sorted, triggers, events: events.sort((a, b) => b.at - a.at).slice(0, 250),
     decisions, unassigned, unassignedWorkspaces: host?.unassigned || 0, running,
-    org, completed, live: liveGraph, pausedTasks: pausedTasks || {tasks: {}}
+    org, completed, live: liveGraph, pausedTasks: pausedTasks || {tasks: {}},
+    unclosedCandidates: [...unclosedCandidates]
   }
 }
 

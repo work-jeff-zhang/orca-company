@@ -2,7 +2,7 @@ import {loadConfig, loadSnapshot, loadApprovalRefs, loadPlanBindings, loadModelS
 import {query, botRunsOf, rosterOf, itemsOf, workersOf, plansOf, quotaFromAccounts} from './cli.mjs'
 import {readHost} from './host.mjs'
 import {messagesOf, messageView, mailboxLimit} from './messages.mjs'
-import {projectView, stallDetector} from './domain.mjs'
+import {projectView, stallDetector, unclosedDetector} from './domain.mjs'
 import {candidates, historyStore, retryEvidence, retryRecord} from './resolution.mjs'
 import {readLocalTelemetry} from './telemetry.mjs'
 
@@ -11,9 +11,10 @@ const deferred = new Error('poll budget exhausted')
 export function collector(orca, signal, deps = {}) {
   const cli = deps.query || query
   const detect = stallDetector()
+  const detectUnclosed = unclosedDetector()
   let archive = historyStore(orca.storage)
   const cache = new Map(), requests = []
-  let signature = '', index = 0, stalled = new Set()
+  let signature = '', index = 0, stalled = new Set(), confirmedUnclosed = new Set()
   const get = key => cache.get(key) || failure
   async function fetch(key, ms, run, force = false) {
     const old = get(key)
@@ -164,7 +165,7 @@ export function collector(orca, signal, deps = {}) {
       resolved.push(retryRecord(pair, get(proofKey(pair)).value))
     }
     const model = projectView({
-      config, snapshot: snap, roster, botRuns, host: offices, items: rows, stalled, recovered,
+      config, snapshot: snap, roster, botRuns, host: offices, items: rows, stalled, confirmedUnclosed, recovered,
       approvals: get('approvals').failed ? [] : get('approvals').value,
       workers: workerOk ? refreshed.value.list : [],
       plans: plansOk ? get('plans').value.list : [],
@@ -177,6 +178,8 @@ export function collector(orca, signal, deps = {}) {
       strategicGoals: get('strategicGoals').failed ? [] : get('strategicGoals').value,
       pausedTasks: get('pausedTasks').failed ? {tasks: {}} : (get('pausedTasks').value || {tasks: {}})
     }, now)
+    confirmedUnclosed = detectUnclosed(model.unclosedCandidates || [], now,
+      Boolean(workerOk && !botRuns?.partial && count === config.roles.length))
     report('Bot 会话', 'botRuns', model.botCoverage === config.roles.length,
       model.botCoverage + ' / ' + config.roles.length + ' 个岗位已核实' + (botRuns?.partial ? ' · 清单截断' : ''))
     const mail = fresh('messages', mailTTL * 2 + 5000) ? get('messages').value : null
