@@ -54,12 +54,13 @@ export async function stopWorker({dispatchId}) {
   return {ok: true, action: 'stopWorker', dispatchId, detail: '已停止并释放 Worker ' + dispatchId, result: res}
 }
 
-export async function handoffWorker({bot, item, dispatchId, targetAgent = 'antigravity', model = '', effort = '', switchBot = false, worktree = '', reason = '公司运行面板手动转交'}) {
+export async function handoffWorker({bot, item, dispatchId, targetAgent = 'antigravity', model = '', effort = '', switchBot = false, worktree = '', chatId = '', reason = '公司运行面板手动转交'}) {
   requireData(AGENTS.has(targetAgent))
   if (model) requireData(MODEL_RE.test(model))
   if (effort) requireData(EFFORTS.has(effort))
   if (bot) requireData(BOT_RE.test(bot))
   if (dispatchId) requireData(DISPATCH_RE.test(dispatchId))
+  if (chatId) requireData(typeof chatId === 'string' && CHAT_ID_RE.test(chatId))
 
   // Preferred path: managed v4.py handoff preserves receipt & acceptance chain.
   if (bot && Number.isSafeInteger(item) && item > 0) {
@@ -79,23 +80,37 @@ export async function handoffWorker({bot, item, dispatchId, targetAgent = 'antig
     }
   }
 
-  // Fallback for unmanaged/ad-hoc workers: stop & release old dispatch, then launch new agent in same worktree.
+  // Fallback for unmanaged/ad-hoc workers: stop & release old dispatch, then delegate worker-start
+  // to the owning Bot's Orca session (plugin worker has no ORCA_TERMINAL_HANDLE for direct worker-start).
   if (dispatchId) {
     try { await runOrca(['orchestration', 'worker-stop', '--dispatch', dispatchId]) } catch {}
     try { await runOrca(['orchestration', 'worker-release', '--dispatch', dispatchId], 15000) } catch {}
   }
-  requireData(typeof worktree === 'string' && worktree.includes('::'))
-  const chosenModel = model || (targetAgent === 'antigravity' ? 'gemini-4-neon' : 'gpt-6.3-astra')
-  const chosenEffort = effort || 'high'
-  const spec = `【任务转交】原 Worker (${dispatchId || '未知'}) 已停止。请先检查当前工作区 git status / git diff 已有进度，继续完成原任务。`
-  const cmd = ['orchestration', 'worker-start', '--worktree', 'id:' + worktree, '--agent', targetAgent,
-    '--model', chosenModel, '--effort', chosenEffort, '--spec', spec]
-  if (Number.isSafeInteger(item) && item > 0) cmd.push('--item', String(item))
-  const res = await runOrca(cmd, 90000)
+  const chosenModel = model || (targetAgent === 'antigravity' ? 'gemini-4-neon' : 'gpt-6.2-sol')
+  const chosenEffort = effort || 'medium'
   if (switchBot && bot) {
-    await switchBotAgent({bot, agent: targetAgent, model: chosenModel, effort: chosenEffort})
+    try { await switchBotAgent({bot, agent: targetAgent, model: chosenModel, effort: chosenEffort}) } catch {}
   }
-  return {ok: true, action: 'handoffWorker', mode: 'direct', targetAgent, model: chosenModel, detail: `已在原工作区启动 ${targetAgent} (${chosenModel})`, result: res}
+  if (bot) {
+    const listRes = await runOrca(['bot', 'chats', '--bot', bot], 20000)
+    const chats = Array.isArray(listRes?.chats) ? listRes.chats : Array.isArray(listRes) ? listRes : []
+    const picked = pickBestChat(chats, chatId)
+    if (!picked?.id) throw new Error(`原 Worker 已停止，但未找到 ${bot} 的可用会话以接力启动 ${targetAgent}`)
+    const sessionId = String(picked.id).replace(/^(?:chat:)?(?:orca_session_id:)?/, '')
+    const wtPart = worktree && worktree.includes('::') ? `--worktree id:${worktree}` : '--worktree current'
+    const itemPart = Number.isSafeInteger(item) && item > 0 ? ` --item ${item}` : ''
+    const msg = [
+      `【公司运行面板 · 引擎转交】原 Worker (${dispatchId || '已停止'}) 已由 CEO 手动停止，请立即改用 ${targetAgent} (${chosenModel}/${chosenEffort}) 接力完成原任务：`,
+      `请直接执行：orca orchestration worker-start ${wtPart}${itemPart} --agent ${targetAgent} --model ${chosenModel} --effort ${chosenEffort} --spec "【任务转交】原 Worker (${dispatchId || '未知'}) 已停止。请先检查当前工作区 git status / git diff 已有进度，继续完成原任务。"`
+    ].join('\n')
+    const res = await runOrca(['agent', 'send', '--id', sessionId, '--text', msg], 25000)
+    return {
+      ok: true, action: 'handoffWorker', mode: 'bot-delegated', bot, targetAgent, model: chosenModel, chatId: sessionId,
+      detail: `已停止旧 Worker，并已通知 ${bot} 改用 ${targetAgent} (${chosenModel}) 在原工作区接力续跑`,
+      result: res
+    }
+  }
+  throw new Error('无归属 Bot 且插件进程无活跃终端句柄，无法直接拉起孤儿 Worker；请在对应 Bot 会话中手动续跑')
 }
 
 export async function switchBotAgent({bot, agent, model = '', effort = ''}) {
@@ -271,7 +286,7 @@ export async function notifyCloseTask({bot = '', item = 0, taskKey = '', title =
   const sessionId = String(picked.id).replace(/^(?:chat:)?(?:orca_session_id:)?/, '')
   const label = title ? `#${item} ${String(title).slice(0, 80)}` : `#${item}${taskKey ? ' ' + taskKey : ''}`
   const msg = `【公司运行面板 · 关单核对】${label} 当前处于 in_progress 但名下已无活跃 Worker。请核对原单 doneMeans：如交付已达成，请立即执行 orca bot item done ${item}（或 ticket.py close）写入简洁结单摘要完成关单，使其进入「已完成目标」；若仍在等待外部事件，请显式执行 orca bot item set ${item} --status waiting --note "<等待项>"。`
-  const res = await runOrca(['agent', 'send', 'orca_session_id:' + sessionId, msg], 25000)
+  const res = await runOrca(['agent', 'send', '--id', sessionId, '--text', msg], 25000)
   return {
     ok: true, action: 'notifyCloseTask', bot, item, chatId: sessionId,
     detail: `已通知 ${bot} 核对并关闭 #${item}（关单后将自动进入「已完成目标」）`,

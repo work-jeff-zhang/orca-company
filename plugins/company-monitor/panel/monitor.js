@@ -319,7 +319,8 @@ function buildHandoffDrawer(work) {
     model: selModel.value,
     effort: 'high',
     switchBot: chk.checked,
-    worktree: work.worktree || ''
+    worktree: work.worktree || '',
+    chatId: work.chatId || ''
   }, confirm)
   const cancel = el('button', 'btn', '取消')
   cancel.onclick = () => { drawerKey = ''; render() }
