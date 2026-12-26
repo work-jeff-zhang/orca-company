@@ -78,10 +78,10 @@ def item_scope(p,master,child,step):
     return None
 
 def register(sub):
-    c=sub.add_parser('access',help='查看项目范围，主人可修改 Gemini 资料类型并清除旧子单许可')
+    c=sub.add_parser('access',help='查看项目范围，CEO可修改 Gemini 资料类型并清除旧子单许可')
     c.add_argument('code',nargs='?',choices=list(a.PROJECTS))
     c.add_argument('--gemini',nargs='+',choices=(*SCOPES,'off'))
-    c=sub.add_parser('material',help='主人预览或批准同版单项目文字原文')
+    c=sub.add_parser('material',help='CEO预览或批准同版单项目文字原文')
     c.add_argument('bot',choices=a.NAMES)
     c.add_argument('number',type=int)
     c.add_argument('scope',choices=TEXT)

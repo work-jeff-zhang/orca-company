@@ -47,7 +47,7 @@ def prepare(p):
         '02-产品与研发/需求与路线图.md':'# 需求与路线图\n\n| 目标 | 来源 | Item | 负责人 | 验收条件 |\n|---|---|---|---|---|\n',
         '02-产品与研发/验证与发布.md':'# 验证与发布\n\n| 版本 | 环境 | 证据 | 风险 | 发布批准 | 回退点 |\n|---|---|---|---|---|---|\n',
         '03-协作记录/决策日志.md':'# 决策日志\n\n| 日期 | 依据 | 决定 | 负责人 | 复核日 |\n|---|---|---|---|---|\n',
-        '99-模板/工作模板.md':'# 工作模板\n\n## 目标与边界\n\n## 证据与版本\n\n## 依赖、风险和未测项\n\n## 待主人决定事项\n'}
+        '99-模板/工作模板.md':'# 工作模板\n\n## 目标与边界\n\n## 证据与版本\n\n## 依赖、风险和未测项\n\n## 待CEO决定事项\n'}
     if p['visibility']=='public':
         files['04-开源协作/维护与发布.md']='# 开源维护与发布\n\n记录公开 Issue、PR、许可、兼容性和发布证据。安全报告私下处理。禁止引用未公开资料。\n'
     else:
@@ -175,7 +175,7 @@ def apply(c,p,verify,*,admission=None):
             if gov.path().exists():edits.update(gov.edits(*gov.read()))
             else:edits.update(gov.edits(gov.empty(),(None,None)))
             import readiness
-            edits[readiness.acceptance(p)]=(None,'# '+p['name']+' · 接入状态\n\n待本人验收，保持只读。\n' if admission else readiness.accepted_text(p,'主人直接登记'))
+            edits[readiness.acceptance(p)]=(None,'# '+p['name']+' · 接入状态\n\n待本人验收，保持只读。\n' if admission else readiness.accepted_text(p,'CEO直接登记'))
             ident=pm.binding(p,bind,identity,sidebar,native.live_groups())
             books[p['code']],docs=pm.seed(p,ident)
             edits.update(docs)

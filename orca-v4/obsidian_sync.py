@@ -107,14 +107,14 @@ def _sync_bot_skills(target_dir, bot_name, proj):
 - 按任务形态动态派发：轻量直答（`inline`）；独立业务讨论用 `orca orchestration send --to bot:<name> --chat new --subject <任务号>`；改代码/QA 拉起隔离 Worker。
 - 调用 Orca CLI 必须直接写字面量 `orca`（禁止变量展开）；读单用 `ticket brief <单号>`，评论 ≤ 500 字，长证据归档至 `{vault}/05-材料与证据/`。
 - **收口纪律**：所有 Worker 退出后必须落态——交付完成（建 PR 不合并类单子在 `doneMeans` 写清“创建 PR 即完成，不含合并”）立即 `orca bot item done` 或 `ticket.py close`，禁止只发 `comment` 悬空 `in_progress`；等外部事件显式切 `waiting --note`。
-- 仅预算支出与跨项目扩范围（新增 `scope_projects` 外项目）须主人确认；DEV 走 0-Token 预检 + 单评，双评仅限 `critical` 最终验收。""",
+- 仅预算支出与跨项目扩范围（新增 `scope_projects` 外项目）须CEO确认；DEV 走 0-Token 预检 + 单评，双评仅限 `critical` 最终验收。""",
     )
     _write_skill(
         sdir,
         'hq-intake',
         '核对获准的跨项目原单并推进。',
         f"""仅处理已确认 `scope_projects` 内的原主单，按 `.team.json` 的 `cross_plan` 执行 Lead-to-Lead 直连协作。
-- 不得擅自修改范围外项目（如需扩范围必须先停下输出独立评估与改造目标交主人确认）。
+- 不得擅自修改范围外项目（如需扩范围必须先停下输出独立评估与改造目标交CEO确认）。
 - 若评审提示缺证据或退回，先在原单补齐同版实测与 `evidence.json` 后再执行 `ticket.py accept` 送审（连续失败 2 次自动熔断，勿空转重抽）。
 - 调用 Orca CLI 直接写字面量 `orca`；评论 ≤ 500 字，长证据放 `{vault}/05-材料与证据/`。""",
     )
@@ -133,7 +133,7 @@ def _sync_bot_skills(target_dir, bot_name, proj):
         '本项目会议归档与决议转执行。',
         f"""使用 `python3 -B ../../engine/cli.py project-meeting {code}` 处理本项目会议归档与查询。
 - 群聊用于多角色讨论对齐，正式派单回到单聊或 `--chat new` 独立对话；已确认范围且零新增预算的内部决议直接拆解执行，无需多步审批卡。
-- 仅预算支出与跨项目扩范围需提交主人确认；调用 Orca CLI 直接写字面量 `orca`。""",
+- 仅预算支出与跨项目扩范围需提交CEO确认；调用 Orca CLI 直接写字面量 `orca`。""",
     )
 
 

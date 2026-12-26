@@ -15,7 +15,7 @@ CATEGORIES=('产品规划会议','技术架构会议','研发评审会议','项�
 BOARD='全公司会议与决议总看板.md'
 REQUESTS='跨项目协作申请.md'
 EXERCISE='【会议演练】'
-STATUS={'planned':'待执行','working':'执行中','in_progress':'执行中','waiting':'等待外部','needs_you':'待主人','done':'已完成','canceled':'已取消'}
+STATUS={'planned':'待执行','working':'执行中','in_progress':'执行中','waiting':'等待外部','needs_you':'待CEO','done':'已完成','canceled':'已取消'}
 
 def vault(p):
     return a.safe(a.ROOT/p['vault']/BASE)
@@ -133,11 +133,11 @@ def render(p,b):
             track.append(f"- {link} · {kind} · {info}")
             put(plan_note(m),['# '+x['title']+' · 执行计划',stamp,'来源 '+title,info,'## 交付顺序',
                 '\n'.join(lines(m)),'## 待确认',hq.bullets(x['questions']),req,
-                '仅为演练，不派发业务任务。' if exercise(m) else '正式执行须由主人确认。按前置条件逐项验收，进展以 Orca Items 为准。',back])
+                '仅为演练，不派发业务任务。' if exercise(m) else '正式执行须由CEO确认。按前置条件逐项验收，进展以 Orca Items 为准。',back])
     put('会议总览.md',['# '+p['name']+' · 会议总览','[[项目首页]] · [[会议操作说明]] · [[决议跟踪]] · [[项目协作申请]]',
         ' · '.join('[['+k+'索引]]' for k in CATEGORIES),'## 会议记录','\n'.join(history) or '尚无会议记录。'])
     put(TRACK+'/决议跟踪.md',['# '+p['name']+' · 决议跟踪',back,'状态取自最近一次核对的 Orca Item 版本。','\n'.join(track) or '暂无计划。'])
-    put(TRACK+'/项目协作申请.md',['# 项目协作申请',back,'申请不会触发派单。正式申请在 Orca Items 的「需要你」审批。只在主人同意后移交摘要。','\n'.join(requests) or '暂无申请。'])
+    put(TRACK+'/项目协作申请.md',['# 项目协作申请',back,'申请不会触发派单。正式申请在 Orca Items 的「需要你」审批。只在CEO同意后移交摘要。','\n'.join(requests) or '暂无申请。'])
     for k in CATEGORIES:
         refs=['- [['+mid+']] · '+m['data']['title'] for mid,m in sorted(b['entries'].items(),reverse=True) if m['data']['kind']==k]
         put(k+'/'+k+'索引.md',['# '+k,back,'\n'.join(refs) or '尚无记录。'])
@@ -174,14 +174,14 @@ def seed(p,ident):
 def as_skill(p):
     return (a.BASE/'templates/project-meetings.md').read_text().replace('{code}',p['code']).replace('{lead}',p['lead']).replace('{entry}',str(a.ROOT/'orca-v4/v4.py'))
 def routing(p):
-    return '\n## 项目会议\n\n在「'+p['group']+'」接到主人归档指示或在主聊天接到会议、计划、协作申请时，先读 skills/project-meetings/SKILL.md。仅处理 '+p['code']+'，本群归档、主聊天制订计划和关联主单。主人在本群明确安排推进时按 V5.0 授权规则接续，未明确授权不派发，跨项目申请须移交 Commander。演练严禁执行实际业务。\n'
+    return '\n## 项目会议\n\n在「'+p['group']+'」接到CEO归档指示或在主聊天接到会议、计划、协作申请时，先读 skills/project-meetings/SKILL.md。仅处理 '+p['code']+'，本群归档、主聊天制订计划和关联主单。CEO在本群明确安排推进时按 V5.0 授权规则接续，未明确授权不派发，跨项目申请须移交 Commander。演练严禁执行实际业务。\n'
 
 def business_title(m):
     if exercise(m):return EXERCISE+m['id']+' · 项目会议与计划核验'
     if m['routes'][0]['stage']=='LEAD':return '【负责人决议】'+m['id']+' · '+m['data']['title']
     return '['+m['id']+'] '+m['data']['title']
 def brief(p,m):
-    stem=('内部演练，无业务派发。' if exercise(m) else '主人确认执行范围后才能安排项目成员。')+'\n'
+    stem=('内部演练，无业务派发。' if exercise(m) else 'CEO确认执行范围后才能安排项目成员。')+'\n'
     if m.get('mandate'):stem='V5.0 已授权本项目内部范围，按原决议独立验证，变更方向需另报。\n'
     return stem+'来源 '+m['id']+' · '+p['vault']+'/'+BASE+'/'+plan_note(m)+'\n'+'\n'.join(lines(m))
 def framed(m):
@@ -267,7 +267,7 @@ def propose(p,m,targets,brief):
     if m.get('request'):
         check(m['request']['targets']==sorted(targets) and m['request']['brief']==brief,'同一会议已有其他申请')
         return
-    m['request']=dict(targets=sorted(targets),brief=brief,state='演练已核验' if exercise(m) else '待主人确认',at=a.stamp())
+    m['request']=dict(targets=sorted(targets),brief=brief,state='演练已核验' if exercise(m) else '待CEO确认',at=a.stamp())
     import federation as fed
     if not exercise(m) and fed.preflight(p,targets,brief) and not m.get('request_history'):
         r=m['request']
@@ -328,7 +328,7 @@ def project(args):
             print((vault(p)/plan_note(m)).read_text())
         if m.get('request'):
             print(req_state(m))
-            if (op=='request' or (op=='link' and args.to)) and m['request']['state']=='待主人确认':
+            if (op=='request' or (op=='link' and args.to)) and m['request']['state']=='待CEO确认':
                 import approvals
                 approvals.offer('request',m['id'])
 
@@ -378,7 +378,7 @@ def board_data(books,ids,now):
                 requests.append([mid,lead,'、'.join(r['targets']),r['state'],r.get('hq','—')])
                 if r['state'] in ('已移交','已接续'):
                     inbox.append([mid,'、'.join(r['targets']),r['brief'],r.get('hq','—')])
-            pending=bool(x['questions'] or phase.startswith('待主人') or (r and r['state']=='待主人确认') or
+            pending=bool(x['questions'] or phase.startswith('待CEO') or (r and r['state']=='待CEO确认') or
                          (not p and rec and not (a.runtime()/'decisions'/(rec['key']+'-contract.json')).exists() and st not in ('done','canceled')))
             counts[6]+=int(pending)
             if pending or phase not in ('已完成','已取消','仅记录'):
@@ -389,13 +389,13 @@ def board_data(books,ids,now):
     top.append(['总计','—','—',*totals])
     stamp=now.strftime('北京时间 %Y-%m-%d %H:%M')
     body=['# 全公司会议与决议总看板',stamp+' · [[CEO经营总看板]] · [[会议总览]] · [[跨项目协作申请]] · [[跨项目审批记录]]',
-        '本周从周一开始。按正式会议统计，一场会议对应一份计划。执行中含等待和待主人处理。逾期只计明确截止日，待确认与其他列可重叠。演练另列。',
+        '本周从周一开始。按正式会议统计，一场会议对应一份计划。执行中含等待和待CEO处理。逾期只计明确截止日，待确认与其他列可重叠。演练另列。',
         d.table(['项目','负责人','最近正式会议','本周','待计划','待关联或启动','执行中','完成','逾期','需确认'],top),
         '## 未结决议',d.table(['会议','负责人','状态','截止日','Item','需确认'],open_rows,'暂无待跟进的正式决议。'),
         '## 协作申请进度',d.table(['会议','申请人','目标','状态','总部会议'],requests,'暂无正式跨项目申请。'),
         '## 演练记录',d.table(['范围','会议','验证单','关联','协作模拟'],tests,'暂无演练。')]
     req=['# 跨项目协作申请',stamp+' · [[全公司会议与决议总看板]]',
-        '仅显示已经主人确认移交的摘要。接续须核对总部正式会议，不自动建单、派发、批准或通知其他项目。',
+        '仅显示已经CEO确认移交的摘要。接续须核对总部正式会议，不自动建单、派发、批准或通知其他项目。',
         d.table(['来源会议','协作目标','获准移交的摘要','总部会议'],inbox,'暂无获准移交的协作申请。')]
     return {BOARD:'\n\n'.join(body)+'\n',REQUESTS:'\n\n'.join(req)+'\n'}
 

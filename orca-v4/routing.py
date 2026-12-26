@@ -177,5 +177,5 @@ def directive(n):
 默认模型为 {home(n)}。受管入口为 python3 -B {a.ROOT}/engine/cli.py auto。
 按任务形态动态派发：轻量问答当前对话直答；独立业务讨论优先 `--chat new --subject <任务号>`；改代码/测试/QA 在主聊天或任务专属对话内运行 `auto item {n} <子单号>` 拉起隔离 Worker（回执留在原对话，不污染主聊天）。
 读单用 `ticket brief <单号>`，评论 ≤ 500 字，长证据存 `05-材料与证据/`，禁止 `waiting → waiting` 空更新。调用 Orca CLI 直接写字面量 `orca`。
-仅预算支出与跨项目扩范围需主人确认；DEV 走本地预检 + 单评，双评仅用于 critical 最终验收。
+仅预算支出与跨项目扩范围需CEO确认；DEV 走本地预检 + 单评，双评仅用于 critical 最终验收。
 """

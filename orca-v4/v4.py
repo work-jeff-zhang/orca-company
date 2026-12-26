@@ -93,7 +93,7 @@ def main():
     mode=cmd.add_mutually_exclusive_group()
     mode.add_argument('--plan',action='store_true')
     mode.add_argument('--apply',action='store_true')
-    cmd.add_argument('--allow-enable',action='store_true',help='仅主人显式启用配置中指定的现有任务')
+    cmd.add_argument('--allow-enable',action='store_true',help='仅CEO显式启用配置中指定的现有任务')
     cmd=modes.add_parser('inspect',help='只读核对一个项目的真实来源')
     cmd.add_argument('code',choices=list(a.PROJECTS))
     cmd=modes.add_parser('report',help='手工生成经营报告，默认只预览')

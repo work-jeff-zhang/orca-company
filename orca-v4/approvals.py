@@ -17,7 +17,7 @@ LABEL.update(launch='项目立项',handover='接入验收')
 CHOICES.update(launch=['批准立项','调整方案','取消立项'],handover=['验收通过','退回整改'])
 QUESTIONS.update(launch='是否批准本次项目及团队接入方案?',handover='是否确认本次项目接入验收通过?')
 PAGE='跨项目审批记录.md'
-DONE='核验主人在本单的明确选择并登记到 Obsidian。仅关闭审批单，不代表业务已完成。'
+DONE='核验CEO在本单的明确选择并登记到 Obsidian。仅关闭审批单，不代表业务已完成。'
 
 class Obsolete(ValueError):
     """The original submission is no longer eligible for this decision."""
@@ -50,7 +50,7 @@ def render(rows):
             if r['state'] in ('已失效','需重新确认'):status+=' · '+r['state']
             lines.append([r['key'],LABEL[r['stage']],r['role'],'#'+str(r.get('number','—')),r['scope'][:12],
                           status,ans.get('at',r['created']),ans.get('event','—')])
-        out.append(pm.d.table(['来源','环节','发起人','Item','版本','主人决定或状态','时间','事件'],lines,'暂无记录。'))
+        out.append(pm.d.table(['来源','环节','发起人','Item','版本','CEO决定或状态','时间','事件'],lines,'暂无记录。'))
     return '\n\n'.join(out)+'\n'
 
 def load():
@@ -92,7 +92,7 @@ def details(stage,key,drill,ids):
         p=a.PROJECTS[code]
         m=pm.find(pm.load(p)[0],key)
         req=m['request']
-        check(m['id']==key and pm.exercise(m)==drill and req['state']==('演练已核验' if drill else '待主人确认'),'该申请未在等待审批')
+        check(m['id']==key and pm.exercise(m)==drill and req['state']==('演练已核验' if drill else '待CEO确认'),'该申请未在等待审批')
         codes=[code,*req['targets']]
         if stage=='request':role=p['lead']
         subject=p['name']+' → '+'、'.join(a.PROJECTS[k]['name'] for k in req['targets'])
@@ -114,7 +114,7 @@ def details(stage,key,drill,ids):
         check(spec['key']==key,'总单编号不匹配')
         paper=spec['mode']=='exercise'
         st=cross.state(g,ids)
-        if st['phase']!=('待确认协议' if stage=='contract' else '待主人验收') or root['status'] not in a.OPEN:
+        if st['phase']!=('待确认协议' if stage=='contract' else '待CEO验收') or root['status'] not in a.OPEN:
             raise Obsolete('当前阶段不可提交审批')
         codes=list(cross.slots(spec))
         subject=spec['title']
@@ -187,7 +187,7 @@ def post(r,view,rows,prior,store=save):
     check([e['kind'] for e in prefix]==['made','commented','status'] and all(emitter(r,e) for e in prefix)
           and prefix[1]['data'].get('ask')==expected and prefix[2]['data']['to']=='needs_you',
           '提问回执异常，请核对原单')
-    r.update(state='待主人确认',prefix=a.digest(prefix),count=len(prefix),version=len(prefix),ask=prefix[-1]['id'])
+    r.update(state='待CEO确认',prefix=a.digest(prefix),count=len(prefix),version=len(prefix),ask=prefix[-1]['id'])
     if len(events)==len(prefix):
         check(x['status']=='needs_you' and q.get('eventId')==prefix[1]['id']
               and q['decisions']==[dict(question=view['question'],replies=[dict(label=c,recommended=False) for c in view['options']])],
@@ -213,7 +213,7 @@ def offer(stage,key,drill=False):
             if r['state']!='需重新确认':
                 print('沿用审批单',r['number'],r['state'])
                 return
-        check(not old or old[-1]['state'] not in ('创建中','待主人确认','登记中'),'已有待核对的审批单，先同步原单')
+        check(not old or old[-1]['state'] not in ('创建中','待CEO确认','登记中'),'已有待核对的审批单，先同步原单')
         r=dict(id=a.digest([key,stage,drill,view['scope'],len(rows)]),stage=stage,key=key,drill=drill,
                role=role,paper=view['paper'],home=home,bot=bind['ids'][role],state='创建中',created=a.stamp(),
                card=a.digest([view['title'],view['description'],DONE]),scope=view['scope'],source=view['source'],public=view['public'])
@@ -237,7 +237,7 @@ def answer(r,events):
     if not tail:return None
     # The bot may act for its owner. Only the actual event actor is a voter.
     comments=[e for e in tail if e['kind']=='commented' and e['actor'].get('kind')=='owner']
-    check(len(comments)==1,'须有且仅有一条主人回复，不能使用 Bot 评论、改状态或转述')
+    check(len(comments)==1,'须有且仅有一条CEO回复，不能使用 Bot 评论、改状态或转述')
     e=comments[0]
     check(e['actor']=={'kind':'owner'} and e['at']>=events[n-1]['at'],'回复身份或时序不符')
     check(len(tail)>=2 and tail[0]==e and e['data'].get('answers')==events[n-2]['id']
@@ -299,7 +299,7 @@ def conclude(r,bind):
             books=pm.indexes(ids)
             m=pm.find(books[p['code']][0],key)
             req=m['request']
-            check(req['state']=='待主人确认' and not pm.exercise(m),'申请不在待审批状态')
+            check(req['state']=='待CEO确认' and not pm.exercise(m),'申请不在待审批状态')
             req.update(state=['已移交','已退回','已拒绝'][ans['index']],reviewed=ans['at'],
                        public_review=r['public'] and ans['index']==0,approval=r['number'],decision=ans['choice'])
             r['transfer']=a.digest([req['targets'],req['brief'],req['at']])
@@ -339,13 +339,13 @@ def sync(number):
             check(x['status']=='done' and a.digest(events)==r['closed'],'已登记的原单发生变动')
             print('已同步，无重复操作',number,r['state'])
             return
-        check(r['state'] in ('待主人确认','登记中'),'请先核对原始提问')
+        check(r['state'] in ('待CEO确认','登记中'),'请先核对原始提问')
         ans=answer(r,events)
         if not ans:
-            check(x['status']=='needs_you' and x['version']==r['version'],'无主人选择，不批准')
+            check(x['status']=='needs_you' and x['version']==r['version'],'无CEO选择，不批准')
             print('仍待本人选择',number)
             return
-        if r['state']=='待主人确认':
+        if r['state']=='待CEO确认':
             check(x['status']=='in_progress' and not x.get('question') and x['version']>r['version'],
                   '原问题未作答或单据已变动')
             check(len(events)==r['count']+2,
@@ -357,7 +357,7 @@ def sync(number):
             try:return details(r['stage'],r['key'],r['drill'],bind['ids'])['scope']==r['scope']
             except Obsolete:return False
         result='已失效' if not current() else '需重新确认' if ans['index']<0 else '已登记'
-        comment='主人选择「'+ans['choice']+'」。'+('仅演练，无业务效力。' if r['drill'] else '仅限本环节。')
+        comment='CEO选择「'+ans['choice']+'」。'+('仅演练，无业务效力。' if r['drill'] else '仅限本环节。')
         if result!='已登记':comment='本次未授权，'+result+'。请按最新内容重新提问。'
         if x['status']!='done':
             check(x['status']=='in_progress' and len(events)==r['reply_count'],'关闭前单据已改变')
@@ -389,7 +389,7 @@ def verify(bind):
         if r.get('closed'):
             check(x['status']=='done' and answer(r,events)==r['answer'] and a.digest(events)==r['closed'],'原生审批单变动')
         else:
-            check(r['state']=='待主人确认' and x['status']=='needs_you' and not answer(r,events),'审批单尚未完成同步')
+            check(r['state']=='待CEO确认' and x['status']=='needs_you' and not answer(r,events),'审批单尚未完成同步')
         if r.get('receipt'):
             check(a.digest(a.read(a.runtime()/'audit'/(r['id']+'.json')))==r['receipt'],'审批凭据不符')
     print(len(rows),'张审批 Item 已核对，演练',sum(r['drill'] for r in rows))

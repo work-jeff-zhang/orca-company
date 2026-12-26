@@ -48,7 +48,7 @@ def risks(obs):
     if (g.get('pulls') or {}).get('requested'):result.append('有明确的评审请求，请确认评审安排')
     if (g.get('issues') or {}).get('unassigned'):result.append('有未分配的 Issue，请确认优先级和维护人')
     if t['stale']:result.append(f"{t['stale']} 个开放 Item 长期未更新，需核对等待原因")
-    if t['owner']:result.append(f"{t['owner']} 个 Item 等待主人决定")
+    if t['owner']:result.append(f"{t['owner']} 个 Item 等待CEO决定")
     if t['unknown']:result.append('部分 Item 缺少更新时间')
     return result
 
@@ -60,7 +60,7 @@ def inspection(p,obs,at,days=7):
     pr=g.get('pulls');issues=g.get('issues');ci=g.get('ci')
     parts=[f"## {p['name']} · 研发巡检",f"[{repo}](https://github.com/{repo}) · 负责人 {p['lead']} · 默认分支 {g.get('branch','未取得')}",
            f"近 {days} 个自然日提交 {count(g.get('commits'),at,days)}，合并 PR {count(g.get('merges'),at,days)}。",
-           f"Orca Items 共 {t['total']} 项，未结 {t['open']}，等待外部 {t['waiting']}，待主人 {t['owner']}，长期未更新 {t['stale']}。"]
+           f"Orca Items 共 {t['total']} 项，未结 {t['open']}，等待外部 {t['waiting']}，待CEO {t['owner']}，长期未更新 {t['stale']}。"]
     if t['stale_ids']:parts.append('需复核的 Item 编号为 '+'、'.join('#'+str(x) for x in t['stale_ids'])+'。')
     if pr is not None:
         parts.append(f"开放 PR {pr['open']}，草稿 {pr['draft']}，已请求评审 {pr['requested']}。"+('开放 PR 列表见 '+links(repo,'pull',pr['numbers'])+'。' if pr['numbers'] else ''))
@@ -96,7 +96,7 @@ def overview(s,days=7):
             oss.append([name,count(changes.get('new'),at,days),count(changes.get('closed'),at,days),
                         field(g,'issues','unassigned'),count(changes.get('opened_pr'),at,days),last_release(g)])
     return ['## 研发进展',d.table(['项目','提交','已合并 PR','开放 PR','请求评审','开放 Issue','当前版本 CI'],items),
-            '## 任务与知识库',d.table(['项目','未结','本期有更新','待主人','长期未更新','待验收','核心笔记','本期决策'],notes),
+            '## 任务与知识库',d.table(['项目','未结','本期有更新','待CEO','长期未更新','待验收','核心笔记','本期决策'],notes),
             '## 开源维护',d.table(['项目','新 Issue','关闭 Issue','未分配','新 PR','最近正式版本'],oss,'本期没有登记开源项目。'),
             '## 优先复核',d.table(['负责人','依据与建议'],priorities,'本次没有发现需优先复核的事项。')]
 
@@ -135,12 +135,12 @@ def report(s,kind):
     owner=[[x['name'],key,'#'+str(number),person] for x in s['projects'] for number,key,person in x['pending']]
     owner.extend([['总部','—','#'+str(n),'Commander'] for n in s['hq_decisions']])
     for row in s['cross']:
-        if row['phase'] in ('待确认协议','待主人验收'):owner.append(['总部',row['key'],row['phase'],'Commander'])
+        if row['phase'] in ('待确认协议','待CEO验收'):owner.append(['总部',row['key'],row['phase'],'Commander'])
     date=s['as_of'][:10]
     title=f'公司{name} · {date}'
     flags=sum(len(risks(x['evidence'])) for x in s['projects'])
     due=sum(x['evidence']['items']['owner'] for x in s['projects'])+len(s['hq_decisions'])
-    summary=f"本次覆盖 {len(s['projects'])} 个项目，{len(cross)} 张跨项目总单，{due} 个 Item 等待主人，{flags} 项需复核。"
+    summary=f"本次覆盖 {len(s['projects'])} 个项目，{len(cross)} 张跨项目总单，{due} 个 Item 等待CEO，{flags} 项需复核。"
     parts=['# '+title,summary,method(s,days),'## 待我决定',d.table(['项目','业务编号','Item 或阶段','负责人'],owner,'当前没有待决事项。'),
            *overview(s,days),'## 跨项目协作',d.table(['编号','类型','阶段','参与项目'],cross,'当前没有跨项目协作单。'),
            *business(s,days),'[[CEO经营总看板]] · [[自动报告目录]]']

@@ -115,10 +115,19 @@ def conclude(s,root,ids):
 def completion(child,work):
     # Native Item links carry the full worker report. Keep that report local.
     ident=work['results'][0].get('dispatch')
-    links=[v for v in child.get('links',[]) if v.get('kind')=='dispatch' and v.get('ref')==ident]
-    check(ident and len(links)==1 and child['status']=='done' and links[0].get('state')=='completed'
-          and links[0].get('settledAt'),'缺少本单对应的已完成 Worker，核对原回执，不得重复启动')
-    return [{k:links[0][k] for k in ('kind','ref','state','settledAt')}]
+    all_links=[v for v in child.get('links',[]) if isinstance(v,dict) and v.get('kind')=='dispatch']
+    links=[v for v in all_links if v.get('ref')==ident]
+    target=None
+    if ident and len(links)==1 and child['status']=='done':
+        if links[0].get('state')=='completed' and links[0].get('settledAt'):
+            target=links[0]
+        elif links[0].get('state')=='stopped':
+            cont=[v for v in all_links if v.get('ref')!=ident and v.get('state')=='completed'
+                  and v.get('settledAt') and (v.get('startedAt') or 0)>=(links[0].get('startedAt') or 0)]
+            if len(cont)==1:
+                target=cont[0]
+    check(target is not None,'缺少本单对应的已完成 Worker，核对原回执，不得重复启动')
+    return [{k:target[k] for k in ('kind','ref','state','settledAt')}]
 
 def commit_id(text):
     hits=set(re.findall(r'(?<![0-9A-Fa-f])(?:[0-9a-f]{64}|[0-9a-f]{40})(?![0-9A-Fa-f])',text))
@@ -447,7 +456,7 @@ def request_digest(m,p,ids):
                      [(code,a.PROJECTS[code]['project_id'],ids[a.PROJECTS[code]['lead']]) for code in [p['code'],*r['targets']]]])
 def amend(root,s,ids):
     # Only the legacy boilerplate for the explicitly upgraded active pilot.
-    if not scope(s) or root.get('doneMeans')!='各项目分别验收约定阶段，联合测试及主人验收通过。':return
+    if not scope(s) or root.get('doneMeans')!='各项目分别验收约定阶段，联合测试及CEO验收通过。':return
     mandate(s,root,ids)
     import cross
     if not automation_current(root,s):raise ValueError('尚无有效计划双评')

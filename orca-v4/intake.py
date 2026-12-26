@@ -148,7 +148,7 @@ def issue(run,stage):
     x=run.x
     ap.offer(stage,x['key'],x['drill'])
     r=getcard(x,stage)
-    check(r and r['state']=='待主人确认','原审批单待核对')
+    check(r and r['state']=='待CEO确认','原审批单待核对')
     x[stage]=dict(number=r['number'])
     run.mark('待接入验收' if stage=='handover' else '待批准立项','Orca Item #'+str(r['number']))
 
@@ -294,7 +294,7 @@ def advance(run):
         print(x['key'],x['state']);return
     launch=getcard(x,'launch')
     if not launch or launch['state'] in ('创建中','需重新确认'):return issue(run,'launch')
-    if launch['state'] in ('待主人确认','登记中'):
+    if launch['state'] in ('待CEO确认','登记中'):
         print('待处理立项单',launch['number']);return
     decision=confirm(x,launch)
     x['launch']=dict(number=launch['number'],**launch['answer'])
@@ -303,7 +303,7 @@ def advance(run):
     proof(x)
     final=getcard(x,'handover')
     if final and x.get('handover',{}).get('number')==final.get('number'):
-        if final['state'] in ('待主人确认','登记中'):
+        if final['state'] in ('待CEO确认','登记中'):
             print('待处理验收单',final['number']);return
         if final['state']=='已登记':
             index=confirm(x,final)
@@ -387,7 +387,7 @@ def command(args):
             run=Run(args.key)
             for stage in reversed(STAGES):
                 r=getcard(run.x,stage)
-                if r and r['state'] in ('待主人确认','登记中'):
+                if r and r['state'] in ('待CEO确认','登记中'):
                     return sync(r['number'])
             return advance(run)
         raise ValueError('未知接入操作')

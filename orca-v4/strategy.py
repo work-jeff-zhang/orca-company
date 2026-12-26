@@ -287,12 +287,12 @@ def register(modes):
     cl.add_argument('--state', required=True, choices=STATUSES)
     cl.add_argument('--summary', default='')
 
-    ex = sub.add_parser('expand', help='评估并在主人确认后扩展目标涉及的项目范围')
+    ex = sub.add_parser('expand', help='评估并在CEO确认后扩展目标涉及的项目范围')
     ex.add_argument('key')
     ex.add_argument('--add', nargs='+', required=True)
     ex.add_argument('--objective', required=True)
     ex.add_argument('--impact', required=True)
-    ex.add_argument('--confirm', action='store_true', help='仅主人明确确认后传入')
+    ex.add_argument('--confirm', action='store_true', help='仅CEO明确确认后传入')
 
 
 def command(args):

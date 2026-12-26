@@ -22,7 +22,7 @@ def cli(*args, timeout=60):
                           capture_output=True,timeout=timeout,stdin=subprocess.DEVNULL)
     cmd = ' '.join(args[:2])
     if proc.returncode and 'runtime_access_denied' in proc.stdout+proc.stderr:
-        raise ValueError('runtime_access_denied：当前进程无法连接 Orca 运行时。请在对应 Bot 主聊天运行受管操作，主人专用操作使用本人独立终端。无需重启或更改 Bot 权限。')
+        raise ValueError('runtime_access_denied：当前进程无法连接 Orca 运行时。请在对应 Bot 主聊天运行受管操作，CEO专用操作使用本人独立终端。无需重启或更改 Bot 权限。')
     if proc.returncode:
         try:detail=json.loads(proc.stdout).get('error',{}).get('code','')
         except (ValueError,AttributeError):detail=''
@@ -123,7 +123,7 @@ def roster(ids=None,actor=None):
         check(current==ids,'Bot ID 变化，停止。请核对团队绑定')
     if actor:
         check([x['name'] for x in rows if x.get('self') is True]==[actor] and not found[actor].get('paused'),'需要在 '+actor+' 本人的 Orca 会话运行')
-    if actor=='':check(not any(x.get('self') for x in rows),'请在主人的独立终端操作')
+    if actor=='':check(not any(x.get('self') for x in rows),'请在CEO的独立终端操作')
     return found
 def items(name,ids,prefix=''):
     cursor=None

@@ -129,7 +129,7 @@ def state(g,ids):
     elif not complete:phase='产品交付待复核' if test else '等待各方交付'
     elif not current:phase='需重新联测' if test else '待联合测试'
     elif not passed:phase='联测未通过'
-    elif not accepted:phase=approvals.held(key,'accept',final) or ('待总部验收' if delegated else '待主人验收')
+    elif not accepted:phase=approvals.held(key,'accept',final) or ('待总部验收' if delegated else '待CEO验收')
     else:phase='可关闭'
     if root['status']=='done':phase='已验收' if ok and accepted else '关闭后发生变化'
     if root['status']=='canceled':phase='已取消'
@@ -168,7 +168,7 @@ def run(cmd,arg=None,file=None):
         s=validate(a.read(Path(arg).absolute()))
         key=s['key']
         if key not in groups:
-            add(key,'HQ','['+key+'] '+s['title'],header({'spec':s}),('各项目开发与独立 QA、同版联测双评及 Commander 内部验收通过。' if fed.scope(s) else '各项目分别验收约定阶段，联合测试及主人验收通过。'),ids)
+            add(key,'HQ','['+key+'] '+s['title'],header({'spec':s}),('各项目开发与独立 QA、同版联测双评及 Commander 内部验收通过。' if fed.scope(s) else '各项目分别验收约定阶段，联合测试及CEO验收通过。'),ids)
             approvals.offer('contract',key)
             return {'key':key,'phase':'待确认协议'}
         a.check(spec(groups[key]['HQ'])['spec']==s,'同键请求有变化，请用新编号')
@@ -202,7 +202,7 @@ def run(cmd,arg=None,file=None):
             a.check(all(re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}',t[p]) for p in slots(d['spec'])) and t['environment']=='staging','生产需求需各方完整提交号及 staging 联测')
         else:a.check(t['environment']=='exercise','演练只接受纸面推演')
         if d.get('test',{}).get('snapshot')==t['snapshot'] and all(d['test'].get(k)==v for k,v in t.items()):
-            if st['phase'] in ('待主人验收','待总部验收'):fed.conclude(d['spec'],root,ids)
+            if st['phase'] in ('待CEO验收','待总部验收'):fed.conclude(d['spec'],root,ids)
             return state(collect(ids)[key],ids)
         if t['result']=='pass':fed.evidence(g,d['spec'],ids,t)
         if fed.scope(d['spec']):fed.joint_text(d['spec'],t)

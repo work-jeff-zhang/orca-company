@@ -53,7 +53,7 @@ def latest_source(ident):
         row=c.execute("""SELECT id,json_extract(record,'$.createdAt'),json_extract(record,'$.author.kind'),
             instr(json_extract(record,'$.text'),'归档'),json_extract(record,'$.groupId')
             FROM bot_group_messages WHERE group_id=? ORDER BY sequence DESC LIMIT 1""",(ident['group'],)).fetchone()
-    check(row and row[2]=='owner' and row[3] and row[4]==ident['group'] and re.fullmatch('[0-9a-f-]{36}',row[0]),'未找到当前群的主人归档请求，避免串会。请在群里明确说归档。')
+    check(row and row[2]=='owner' and row[3] and row[4]==ident['group'] and re.fullmatch('[0-9a-f-]{36}',row[0]),'未找到当前群的CEO归档请求，避免串会。请在群里明确说归档。')
     at=datetime.fromtimestamp(row[1]/1000,a.TZ)
     check(-60<=(a.now()-at).total_seconds()<=3600,'归档请求已过期，请在公司群重新确认')
     return dict(id=row[0],at=at.isoformat(timespec='seconds'))
@@ -129,7 +129,7 @@ def render(book):
             lines.extend(['### '+p['name']+' · '+p['lead'],x['actions'][code],'\n'.join(steps)])
         lines+=['## 待确认',bullets(x['questions']),'## 联合验收',x['acceptance'],
                 '演练仅核对会议与计划关联。没有业务总单、派单或验收授权。' if mode=='演练' else
-                '主人确认协议后才可派单。各负责人分阶段验收，汇总版本和联测证据，最后由主人独立验收。','[[会议总览]]']
+                'CEO确认协议后才可派单。各负责人分阶段验收，汇总版本和联测证据，最后由CEO独立验收。','[[会议总览]]']
         put(plan_path(m),lines)
         backlog.append('- '+planlink+' · '+mode+' · '+status)
     put('会议总览.md',['# 会议总览','[[CEO经营总看板]] · [[决议跟踪]] · [[会议操作说明]]',
@@ -222,7 +222,7 @@ def link(m,ids,reviewed):
         g=cross.collect(ids).get(key,{})
         if not g:
             cross.add(key,'HQ','['+key+'] '+s['title'],cross.header({'spec':s,'meeting':mid}),
-                '来源 '+mid+'，主人确认范围后分项目交付、联测及验收。',ids)
+                '来源 '+mid+'，CEO确认范围后分项目交付、联测及验收。',ids)
         rec=a.read(cross.link_file(key,'HQ'))
         current=show(rec['number'])
         check(current['uid']==rec.get('uid'),'总单回执不明，禁止重发')

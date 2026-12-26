@@ -152,7 +152,7 @@ def business_items(name,ids):
 
 def snapshot(ids,actor=''):
     import sources,operations
-    a.check(actor in ('',a.COMPANY['commander']),'仅限主人或总部同步')
+    a.check(actor in ('',a.COMPANY['commander']),'仅限CEO或总部同步')
     a.roster(ids,actor)
     stamp=a.now()
     day=(stamp.date()-timedelta(days=1)).isoformat()
@@ -217,7 +217,7 @@ def directory():
             stages='负责人' if n==p['lead'] else '、'.join(k for k,v in p['stages'].items() if v==n) or '协作成员'
             roles.append([p['name'],n,stages,'请求批准' if allowed[n]=='ask' else '替我批准'])
     access=['# 岗位授权清单','[[CEO经营总看板]] · [[待我审批]]',
-        'V5.1 · [[授权经营与预算]] · [[跨项目授权与复核]]。全局校验逐人比对 Orca 本机默认值和主聊天设置。群成员默认请求批准，已登记的既有例外以项目负责人本人为限。替我批准只影响技术执行审核，无法代替主人在原生审批卡上的决定。',
+        'V5.1 · [[授权经营与预算]] · [[跨项目授权与复核]]。全局校验逐人比对 Orca 本机默认值和主聊天设置。群成员默认请求批准，已登记的既有例外以项目负责人本人为限。替我批准只影响技术执行审核，无法代替CEO在原生审批卡上的决定。',
         table(['项目','成员','职责','技术权限'],roles),
         '已授权的本项目需求、代码、隔离测试、修复和独立 QA 由团队推进。预算变更、方向、真实隐私、外发、生产及不可逆操作由本人决定。项目立项、接入验收、跨项目新增范围须本人确认。已批准的内部 D1 协作由 Commander 在双评通过后验收，超范围、对外动作和资金变更另报。任何角色都不得自行扩权、启用计划、公开私有资料或擅自发布、支付或操作生产。']
     return {prefix+DASH+'岗位授权清单.md':'\n\n'.join(access)+'\n',prefix+HOME:'\n\n'.join(home)+'\n',prefix+'02-产品管理/项目目录.md':'\n\n'.join(detail)+'\n'}
@@ -258,10 +258,10 @@ def render(s):
     decisions.extend([['总部','#'+str(n),'Commander'] for n in s['hq_decisions']])
     crossrows=[[d['key'],d['mode'],d['phase'],'、'.join(k+' '+v for k,v in sorted(d['products'].items())) or '待核查'] for d in s['cross']]
     for d in s['cross']:
-        if d['phase'] in ('待确认协议','待主人验收'):decisions.append([d['key'],d['phase'],'Commander'])
+        if d['phase'] in ('待确认协议','待CEO验收'):decisions.append([d['key'],d['phase'],'Commander'])
         if any(k in d['phase'] for k in ('异常','复核','变化','未通过')):risks.append([d['key'],d['phase']])
     note(hq+'公司任务总览.md','公司任务总览',[table(['项目','负责人','主单','未结项','待复核','已验收主单','待决定'],summary),
-         '未结项包含项目主单和子单。总部另有 '+str(s['hq_items'])+' 张 Item。编号外任务单列在各项目快照，仅待主人决定的事项并入待决定栏。','## 团队负载',table(['项目','成员','未结项'],workload)])
+         '未结项包含项目主单和子单。总部另有 '+str(s['hq_items'])+' 张 Item。编号外任务单列在各项目快照，仅待CEO决定的事项并入待决定栏。','## 团队负载',table(['项目','成员','未结项'],workload)])
     note(hq+'产品经营对比.md','产品经营对比',[f'{sum(p["visibility"]=="private" for p in a.PROJECTS.values())} 个私有项目的当日收入合计为 '+(s['revenue'] or '暂不可用')+'。只有同币种且收入齐全时才合计。开源项目单列维护进展。',*finances,'## 投放报表',table(['项目','平台','分组','归因窗口','消耗','CTR','注册'],campaigns,'没有可用的脱敏投放报表。')])
     note(hq+'跨产品任务看板.md','跨项目协作',[table(['编号','类型','当前阶段','参与方进度'],crossrows,'暂无跨项目任务。')])
     note(hq+'待我审批.md','待我审批',['[[项目接入总看板|项目立项与接入验收]] · 请在 Orca Items 的「需要你」处理跨项目审批。[[跨项目审批记录|查看最新状态与历史决定]]','![[跨项目审批记录#待你处理]]',table(['编号','Item 或阶段','负责人'],decisions,'最近一次经营快照中没有其他待决定项。')])

@@ -16,7 +16,7 @@
    - **有界读单与证据外置**：`ticket brief` 将工单读取压缩至 ≤ 3 KB；评论限 500 字，长证据自动归档至 Obsidian `05-材料与证据/`，拦截 `waiting → waiting` 空更新。
    - **防通胀分级 + 0-Token 预检 + 单任务熔断**：结构化风险标记 + 否定语境剔除；本地先检 `evidence.json` 再调用评审（默认单评，仅 `critical` 终验双评）；单任务返工 > 2 轮 / 事件 > 30 / Token > 300k / 空等 > 2h 自动熔断暂停。
 2. **极简双门禁治理（Human-in-the-Loop）**
-   - **仅预算支出**与**跨项目扩范围（`scope_projects` 外新增项目）**需要人类主人确认；范围内零预算研发自主闭环。
+   - **仅预算支出**与**跨项目扩范围（`scope_projects` 外新增项目）**需要CEO确认；范围内零预算研发自主闭环。
 3. **「公司运行」Orca 插件 v0.5.1（`plugins/company-monitor/`）**
    - **按任务粒度一键控制**：仅暂停/冻结/停止/恢复该任务下的关联 Bot 与 Worker（`worker-stop` + `worker-release`），不影响其他任务，且屏蔽自动容灾防复活。
    - **双池双向均衡与容灾**：Codex ↔ AGY（Gemini）`5h/7d` 时间归一化 Pacing；Codex 耗尽自动带摘要转交（限制 AGY 并发上限保护 `5h` 窗口），Codex 恢复 ≥ 25% 自动回切默认路由。

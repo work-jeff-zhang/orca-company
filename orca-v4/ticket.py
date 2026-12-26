@@ -29,7 +29,7 @@ def run(a):
         head,=[r for r in rows if not r['step']]
         rows=fed.select(b.flow(head),rows)
     index={r['step']:r for r in rows}
-    b.check(len(index)==len(rows), '同键重复，请主人核对已有 Item，停止自动处理')
+    b.check(len(index)==len(rows), '同键重复，请CEO核对已有 Item，停止自动处理')
     master=index.get('')
     from hq_guard import verify
     verify(b,a.action,a.key,bots,master,rows)
@@ -57,7 +57,7 @@ def run(a):
     if a.action=='advance' and master and master['status']=='done':
         return fed.reopen(b,master,b.flow(master),index,run)
     b.check(master and master['status'] in ('planned','waiting','in_progress')
-            and (master.get('assignee') or {}).get('kind')!='owner','主单缺失、已关闭或需要主人决定')
+            and (master.get('assignee') or {}).get('kind')!='owner','主单缺失、已关闭或需要CEO决定')
     state=b.flow(master)
     if a.action=='send' and state:governance.guard(b.PROJECT,master['description'].partition('\n')[2],state['plan'],a.step)
     b.check(state, '无法识别主单计划，切勿重复派单')
@@ -159,7 +159,7 @@ def add(a,step,description):
     b.check(len(title)<=190 and len(description)<18500 and len(a.done)<1850,'内容过长')
     b.check(all(s.strip() for s in (a.done,a.title,a.brief)),'标题、输入与验收标准不得为空')
     record=PENDING/(a.key+'_'+(slot or 'ROOT')+'.json')
-    b.check(not record.exists(), '上次请求结果未知。查 Orca 原单并由主人核实，禁止自动重发。')
+    b.check(not record.exists(), '上次请求结果未知。查 Orca 原单并由CEO核实，禁止自动重发。')
     b.atomic(record,json.dumps(dict(key=a.key,step=step)))
     args=['--for','bot:'+b.STAGES[step]] if step else ['--status','in-progress']
     item=b.cli('bot','item','add',*args,'--title',title,'--description',description,'--done-means',a.done)['item']

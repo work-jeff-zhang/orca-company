@@ -71,12 +71,12 @@ def check_scope_expansion(task_key,allowed_projects,requested_projects,*,objecti
             objective=objective.strip() or '待补充：请说明为何必须改造新增项目及具体改造目标',
             impact=impact.strip() or '待补充：请说明影响面、风险与不改该项目的替代方案',
         ),
-        message=f"扩范围门禁拦截：任务 {task_key} 原范围仅限 {sorted(allowed)}，新增项目 {', '.join(names)} 须单独评估并给出改造目标，经主人确认后方可修改。",
+        message=f"扩范围门禁拦截：任务 {task_key} 原范围仅限 {sorted(allowed)}，新增项目 {', '.join(names)} 须单独评估并给出改造目标，经CEO确认后方可修改。",
     )
 
 def require_scope_within(task_key,allowed_projects,requested_projects,*,objective='',impact=''):
     res=check_scope_expansion(task_key,allowed_projects,requested_projects,objective=objective,impact=impact)
-    check(not res['blocked'],res.get('message','扩范围未获主人确认'))
+    check(not res['blocked'],res.get('message','扩范围未获CEO确认'))
     return res
 def guard(p,text,plan=None,step=None):
     import federation
@@ -95,7 +95,7 @@ def directive(n,p):
 
 {role}。先读 {a.ROOT}/orca-v4/授权经营.md。明确的既定产品目标已经授权后，自主拆解、建单、开发、测试和按反馈迭代，不重复询问开工、归档、技术选型和普通修复。D0 公开，D1 仅受管合成样本，D2 经负责人核实的非敏感脱敏资料仅项目内使用。未知按 D3，真实个人数据和方向、预算、外部动作、生产、不可逆变更交给本人。D4 凭据禁止采集。费用初始为零，任何付款均不得自行执行。技术审核不代替经营决定。
 """
-    if p and n==p['lead']:head+=f"""项目群遇到主人明确安排执行先按 project-meetings 的 V5.0 分支归档并接续。主聊天收到已登记决议时用 v4.py ops resume {p['code']} 会议编号。核对真实交付，用 ticket.py accept 验收版本后再次 resume 推进下一阶段。QA 失败则带复现证据按 ops revise 处理，禁止自行签过。收到经营卡回复用 ops sync 原单号。\n"""
+    if p and n==p['lead']:head+=f"""项目群遇到CEO明确安排执行先按 project-meetings 的 V5.0 分支归档并接续。主聊天收到已登记决议时用 v4.py ops resume {p['code']} 会议编号。核对真实交付，用 ticket.py accept 验收版本后再次 resume 推进下一阶段。QA 失败则带复现证据按 ops revise 处理，禁止自行签过。收到经营卡回复用 ops sync 原单号。\n"""
     elif p:head+=f"""正式派单在主聊天使用 v4.py auto item {n} 原子单号。独立 QA 另启隔离 Worker，复验同一交付版本，不能沿用开发结论。收到已登记完成回执只回复原请求，禁止另建单或重复关闭。\n"""
     else:head+='涉预算先用 ops ask 提交「需要你」。收到经营卡回复用 ops sync 原单号。现有跨项目批准范围外仍走原生移交及验收。\n'
     import federation
@@ -225,7 +225,7 @@ def checked(p,b,m,fresh=False):
     check(src==m['source'] and sha==u['digest'] and u['scope']=='internal' and u['dataset']==a.digest(mock(p)),'决议来源或版本变化')
     if old:
         grant=a.read(home()/'owner-grants'/f"{p['code']}.json")
-        check(grant==dict(source=src['id'],digest=sha,scope=a.digest(m['data'])),'历史决议未得到本次主人限定授权')
+        check(grant==dict(source=src['id'],digest=sha,scope=a.digest(m['data'])),'历史决议未得到本次CEO限定授权')
     guard(p,a.dump(m['data']),[r['stage'] for r in m['routes']])
     return token(m)
 
@@ -318,7 +318,7 @@ def resume(p,mid):
     import automation
     for z in m['routes']:
         root,flow=master_state(p,m);step=z['stage']
-        check(root['status'] in a.OPEN and not a.owner_wait(root),'主单已停止或转交主人')
+        check(root['status'] in a.OPEN and not a.owner_wait(root),'主单已停止或转交CEO')
         rows=list(a.items(z['person'],ids,'['+mid+'/'+step+']'))
         check(len(rows)<=1,'子单重复')
         if not rows:
@@ -376,9 +376,19 @@ def delivery(row):
     check(x['uid']==row['uid'] and x['version']==row['version'] and x['status']=='done' and
           len(events)>=3 and events[-1]['id']==x['lastEventId'] and events[-1]['kind']=='status' and
           events[-1]['data']['to']=='done' and events[-2]['kind']=='commented','没有对应当前版本的交付依据')
+    chat=x.get('chat') or {}
+    if chat.get('kind')=='home':
+        expected_chat=chat.get('id')
+    elif chat.get('kind')=='chat' and chat.get('gone') is True and str(chat.get('id') or '').startswith('run:') and x['owner'].get('name'):
+        homes=[c.get('id') for c in a.cli('bot','chats','--bot',x['owner']['name'])['chats']
+               if c.get('home') is True and not c.get('closed') and c.get('homeOf','owner')=='owner' and c.get('id')]
+        check(len(homes)==1,'交付回执并非执行人原主聊天')
+        expected_chat=homes[0]
+    else:
+        check(False,'交付回执并非执行人原主聊天')
     for e in events[-2:]:
         check(e['actor']['kind']=='bot' and e['actor']['botId']==x['owner']['botId'] and
-              e['actor']['chatId']==x['chat']['id'] and x['chat']['kind']=='home','交付回执并非执行人原主聊天')
+              e['actor']['chatId']==expected_chat,'交付回执并非执行人原主聊天')
     return events[-2]['data']['text']
 
 def verified_slice(p,root,row,step):
